@@ -115,7 +115,7 @@ export default function App() {
           target.position.y = 0.08 + Math.sin(now * 2.2 + index) * 0.09;
           target.rotation.y += 0.006;
         } else {
-          target.position.x += Math.sin(now * 0.8 + index * 1.7) * 0.0018;
+          target.rotation.y = Math.sin(now * 0.55 + index * 1.7) * 0.08;
         }
       });
       renderer.render(scene, camera);
