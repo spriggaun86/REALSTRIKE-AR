@@ -12,7 +12,7 @@ const WEAPONS: Record<Weapon, { damage: number; headshot: number; capacity: numb
   SNIPER: { damage: 75, headshot: 150, capacity: 5, cooldown: 850, label: "SNIPER RIFLE" }
 };
 
-export default function App() {
+export function Game() {
   const mount = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
