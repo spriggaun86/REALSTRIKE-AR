@@ -9,7 +9,7 @@ export default function Landing() {
     <nav className="site-nav">
       <a className="site-brand" href="#home"><span className="site-mark">R</span><span>REALSTRIKE <i>AR</i></span></a>
       <div className="nav-links"><a href="#modes">GAME MODES</a><a href="#arsenal">ARSENAL</a><a href="#download">DOWNLOAD</a></div>
-      <span className="site-status"><b /> IN DEVELOPMENT</span>
+      <span className="site-status"><b /> PLAYABLE TEST BUILD</span>
     </nav>
 
     <section className="hero" id="home">
@@ -18,8 +18,8 @@ export default function Landing() {
         <h1>THE WORLD<br/>IS YOUR <em>BATTLEFIELD.</em></h1>
         <p className="hero-lead">Step into a new kind of mobile shooter. Face zombie waves or challenge nearby players in an augmented-reality arena built around your surroundings.</p>
         <div className="hero-actions">
-          <a className="primary-cta" href="#download">GET THE ANDROID GAME <span>↗</span></a>
-          <button className="outline-cta" onClick={() => setPlaying(true)}>TRY THE WEB PROTOTYPE</button>
+          <a className="primary-cta" href="#download">OPEN THE TEST BUILD <span>↗</span></a>
+          <button className="outline-cta" onClick={() => setPlaying(true)}>PLAY THE GAME</button>
         </div>
         <div className="hero-meta"><span>ANDROID FIRST</span><i /> <span>FREE TO DOWNLOAD</span><i /> <span>ONLINE MODES</span></div>
       </div>
@@ -53,10 +53,10 @@ export default function Landing() {
     </section>
 
     <section className="download-section" id="download">
-      <div className="download-panel"><div className="download-copy"><p className="eyebrow"><span/> ANDROID RELEASE</p><h2>YOUR NEXT<br/><em>DROP-IN</em> STARTS HERE.</h2><p>REALSTRIKE AR is being built for Android first. The website will host the official APK when the first installable build has been tested and signed.</p><div className="download-actions"><button className="download-disabled" disabled>APK DOWNLOAD — COMING SOON</button><span>NO APK HAS BEEN RELEASED YET</span></div></div><div className="phone-preview"><div className="phone-frame"><div className="phone-screen"><div className="phone-top">REALSTRIKE <b>AR</b></div><div className="phone-reticle">+</div><div className="phone-bottom"><span>SURVIVAL</span><span>100 HP</span></div></div></div><div className="phone-caption">ANDROID / MOBILE FIRST</div></div></div>
+      <div className="download-panel"><div className="download-copy"><p className="eyebrow"><span/> ANDROID RELEASE</p><h2>YOUR NEXT<br/><em>DROP-IN</em> STARTS HERE.</h2><p>The Android test build is ready for installation. Install the APK shared with this project, then launch straight into Survival or Battle Royale training. This is an early playable prototype; online matchmaking and shared AR are still in development.</p><div className="download-actions"><button className="download-disabled" type="button" onClick={() => setPlaying(true)}>LAUNCH PLAYABLE TEST BUILD</button><span>ANDROID TEST BUILD · VERSION 0.1</span></div></div><div className="phone-preview"><div className="phone-frame"><div className="phone-screen"><div className="phone-top">REALSTRIKE <b>AR</b></div><div className="phone-reticle">+</div><div className="phone-bottom"><span>SURVIVAL</span><span>100 HP</span></div></div></div><div className="phone-caption">ANDROID / MOBILE FIRST</div></div></div>
     </section>
 
-    <section className="roadmap"><p className="eyebrow">BUILD STATUS</p><div className="roadmap-items"><div><b>01</b><span>WEBSITE</span><small>Building now</small></div><div><b>02</b><span>ANDROID APK</span><small>Packaging next</small></div><div><b>03</b><span>ONLINE AR</span><small>Backend + shared AR</small></div><div><b>04</b><span>PUBLIC RELEASE</span><small>After device testing</small></div></div></section>
+    <section className="roadmap"><p className="eyebrow">BUILD STATUS</p><div className="roadmap-items"><div><b>01</b><span>WEBSITE</span><small>Playable prototype</small></div><div><b>02</b><span>ANDROID APK</span><small>Test APK build</small></div><div><b>03</b><span>ONLINE AR</span><small>Backend + shared AR</small></div><div><b>04</b><span>PUBLIC RELEASE</span><small>After device testing</small></div></div></section>
     <footer className="site-footer"><a className="site-brand" href="#home"><span className="site-mark">R</span><span>REALSTRIKE <i>AR</i></span></a><span>BUILT FOR THE FIELD. DESIGNED TO PLAY SAFE.</span><span>© 2026 REALSTRIKE AR</span></footer>
   </main>;
 }
