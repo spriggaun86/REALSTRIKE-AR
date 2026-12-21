@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
+import { Capacitor } from "@capacitor/core";
+import { CameraPreview } from "@capacitor-community/camera-preview";
 
 type Mode = "survival" | "battle";
 type Weapon = "PISTOL" | "AR" | "SNIPER";
@@ -16,6 +18,7 @@ export function Game() {
   const mount = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
+  const nativeCameraActive = useRef(false);
   const targets = useRef<Target[]>([]);
   const raycaster = useRef(new THREE.Raycaster());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -203,23 +206,52 @@ export function Game() {
 
   useEffect(() => () => {
     stream.current?.getTracks().forEach(track => track.stop());
+    if (nativeCameraActive.current) {
+      void CameraPreview.stop().catch(() => undefined);
+      nativeCameraActive.current = false;
+    }
+    document.documentElement.style.backgroundColor = "";
+    document.body.style.backgroundColor = "";
+    const root = document.getElementById("root");
+    if (root) root.style.backgroundColor = "";
   }, []);
 
   async function enableCamera() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setMessage("CAMERA NEEDS HTTPS AND A SUPPORTED BROWSER");
-      return;
-    }
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 30 } },
-        audio: false
-      });
-      if (video.current) video.current.srcObject = stream.current;
+      if (Capacitor.isNativePlatform()) {
+        await CameraPreview.start({
+          position: "rear",
+          width: Math.max(1, Math.round(window.innerWidth)),
+          height: Math.max(1, Math.round(window.innerHeight)),
+          x: 0,
+          y: 0,
+          enableOpacity: true,
+          disableAudio: true
+        });
+        nativeCameraActive.current = true;
+        document.documentElement.style.backgroundColor = "transparent";
+        document.body.style.backgroundColor = "transparent";
+        const root = document.getElementById("root");
+        if (root) root.style.backgroundColor = "transparent";
+      } else {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          setMessage("CAMERA NEEDS HTTPS AND A SUPPORTED BROWSER");
+          return;
+        }
+        stream.current = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 24, max: 30 } },
+          audio: false
+        });
+        if (video.current) {
+          video.current.srcObject = stream.current;
+          await video.current.play();
+        }
+      }
       setCameraOn(true);
-      setMessage("CAMERA ACTIVE — STAY IN A SAFE PLAY AREA");
-    } catch {
-      setMessage("CAMERA PERMISSION DENIED OR UNAVAILABLE");
+      setMessage("CAMERA ACTIVE — STAY IN A CLEAR, PRIVATE PLAY AREA");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "permission denied or camera unavailable";
+      setMessage("CAMERA FAILED — " + detail.slice(0, 54).toUpperCase());
     }
   }
 
