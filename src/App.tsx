@@ -5,7 +5,7 @@ import { CameraPreview } from "@capacitor-community/camera-preview";
 
 type Mode = "survival" | "battle";
 type Weapon = "PISTOL" | "AR" | "SNIPER";
-type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string } };
+type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; limbs?: THREE.Group[] } };
 type DamageArrow = { left: number; top: number; angle: number };
 
 const WEAPONS: Record<Weapon, { damage: number; headshot: number; capacity: number; cooldown: number; label: string }> = {
