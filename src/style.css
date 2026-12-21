@@ -53,3 +53,21 @@
 @keyframes blast-pulse{0%{opacity:1;scale:.3}55%{opacity:.9;scale:5}100%{opacity:0;scale:8}}
 @media(max-width:700px){.touch-joystick{width:105px;height:105px;left:12px;bottom:12px}.joystick-knob{width:44px;height:44px}.touch-actions{right:11px;bottom:10px;gap:6px}.touch-btn{width:51px;height:51px}.touch-btn.grenade{width:49px;height:49px}.touch-btn.shoot{width:69px;height:69px}.bottom-hud{left:130px;right:150px;bottom:13px;justify-content:center;text-align:center;font-size:8px}.bottom-hud span:last-child{display:none}}
 @media(orientation:landscape) and (max-height:600px){.touch-joystick{width:100px;height:100px;left:12px;bottom:10px}.touch-actions{bottom:9px;right:12px}.touch-btn.shoot{width:68px;height:68px}.touch-btn,.touch-btn.grenade{width:49px;height:49px}.bottom-hud{bottom:8px}}
+
+/* Readability pass */
+:root{font-family:Inter,"Arial",sans-serif;font-weight:500;letter-spacing:0}
+.site-shell{font-family:Inter,"Arial",sans-serif}
+.site-brand{font-weight:950;letter-spacing:1.6px}
+.nav-links a{font-size:12px;font-weight:900;letter-spacing:1px}
+.site-status,.eyebrow,.card-number,.art-label,.art-corner,.hero-meta,.mode-tag,.weapon-count,.phone-caption,.roadmap-items small,.site-footer>span{font-size:11px;font-weight:850;letter-spacing:1.1px}
+.hero h1,.section-heading h2,.download-copy h2{font-weight:1000;letter-spacing:-2px;text-shadow:0 2px 18px #0008}
+.hero-lead{font-size:16px;font-weight:550;color:#c0cdd0;line-height:1.7}
+.section-heading>p,.mode-card-copy p{font-size:14px;font-weight:550;color:#b7c5c9;line-height:1.7}
+.mode-card-copy h3,.arsenal-grid h3{font-weight:950}
+.arsenal-grid p{font-size:12px;font-weight:600;color:#b4c2c6}
+.download-copy>p:not(.eyebrow){font-size:14px;font-weight:550;color:#c0cecf;line-height:1.75}
+.download-disabled{cursor:pointer;font-size:12px;font-weight:950;color:#e4fff5;border-color:#45d9bb;background:#16413b}
+.download-actions span{font-size:10px;font-weight:800;color:#a9c3bd}
+.roadmap-items span{font-size:12px;font-weight:950}
+.site-footer>span{font-size:10px;font-weight:800}
+@media(max-width:760px){.hero-lead{font-size:15px}.nav-links a{font-size:10px}.section-heading>p,.mode-card-copy p{font-size:13px}.download-copy>p:not(.eyebrow){font-size:13px}}
