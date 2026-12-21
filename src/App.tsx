@@ -170,12 +170,8 @@ export default function App() {
       if (damageTimeout.current !== null) window.clearTimeout(damageTimeout.current);
       damageTimeout.current = window.setTimeout(() => setDamageArrow(null), 900);
       const damage = attacker.userData.kind === "DRONE" ? 12 : 8;
-      setHp(current => {
-        const next = Math.max(0, current - damage);
-        if (next === 0) setMessage("YOU ARE DOWN — SURVIVAL ROUND OVER");
-        else setMessage("INCOMING HIT — DIRECTION MARKED");
-        return next;
-      });
+      setHp(current => Math.max(0, current - damage));
+      setMessage(hp <= damage ? "YOU ARE DOWN — SURVIVAL ROUND OVER" : "INCOMING HIT — DIRECTION MARKED");
     }, 4200);
     return () => window.clearInterval(attackTimer);
   }, [mode, hp, wave]);
