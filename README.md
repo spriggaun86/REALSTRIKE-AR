@@ -1,6 +1,6 @@
 # REALSTRIKE AR
 
-A lightweight, landscape-first mobile shooter prototype built with React, TypeScript and Three.js. Current prototype revision: 0.2.
+A lightweight, landscape-first mobile shooter prototype built with React, TypeScript and Three.js. Current prototype revision: 0.3.
 
 ## Current playable slice
 - Low-poly 3D target range designed to keep rendering costs low.
