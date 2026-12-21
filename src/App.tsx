@@ -413,6 +413,8 @@ export function Game() {
           x: 0,
           y: 0,
           enableOpacity: true,
+          toBack: true,
+          lockAndroidOrientation: true,
           disableAudio: true
         });
         nativeCameraActive.current = true;
