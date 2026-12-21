@@ -6,7 +6,7 @@ let manifest = await readFile(manifestPath, "utf8");
 if (!manifest.includes("android.permission.CAMERA")) {
   manifest = manifest.replace(
     "</manifest>",
-    '    <uses-permission android:name="android.permission.CAMERA" />\\n</manifest>'
+    '    <uses-permission android:name="android.permission.CAMERA" />\n</manifest>'
   );
 }
 manifest = manifest
