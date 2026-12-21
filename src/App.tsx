@@ -25,9 +25,9 @@ export function Game() {
   const damageTimeout = useRef<number | null>(null);
   const aim = useRef(new THREE.Vector2(0, 0));
   const lastShot = useRef(0);
-  const moveVector = useRef({ x: 0, y: 0 });
-  const joystickOrigin = useRef({ x: 0, y: 0 });
   const [aimMode, setAimMode] = useState(false);
+  const [movementSpeed, setMovementSpeed] = useState(0);
+  const [movementState, setMovementState] = useState("STATIONARY");
   const [grenades, setGrenades] = useState(2);
   const [grenadeThrowing, setGrenadeThrowing] = useState(false);
   const [explosion, setExplosion] = useState(false);
@@ -43,6 +43,19 @@ export function Game() {
   const [wave, setWave] = useState(1);
   const [kills, setKills] = useState(0);
 
+  useEffect(() => {
+    if (!navigator.geolocation) { setMovementState("GPS UNAVAILABLE"); return; }
+    const watchId = navigator.geolocation.watchPosition(
+      position => {
+        const speed = typeof position.coords.speed === "number" && Number.isFinite(position.coords.speed) ? Math.max(0, position.coords.speed) : 0;
+        setMovementSpeed(speed);
+        setMovementState(speed < 0.35 ? "STATIONARY" : speed < 2.0 ? "WALKING" : "RUNNING");
+      },
+      () => setMovementState("MOVEMENT PERMISSION NEEDED"),
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
   const spawnTargets = useCallback((scene: THREE.Scene, count: number) => {
     targets.current.forEach(t => scene.remove(t));
     targets.current = [];
@@ -120,8 +133,6 @@ export function Game() {
     const animate = () => {
       frame = requestAnimationFrame(animate);
       const now = performance.now() * 0.001;
-      camera.position.x = THREE.MathUtils.clamp(camera.position.x + moveVector.current.x * 0.055, -4.5, 4.5);
-      camera.position.z = THREE.MathUtils.clamp(camera.position.z - moveVector.current.y * 0.055, 1.5, 9);
       targets.current.forEach((target, index) => {
         if (target.userData.dead) return;
         if (target.userData.kind === "DRONE") {
@@ -295,23 +306,23 @@ export function Game() {
 
   const joystickDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
-    const rect = event.currentTarget.getBoundingClientRect();
-    joystickOrigin.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     joystickMove(event);
   };
   const joystickMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.buttons === 0 && event.type !== "pointerdown") return;
-    const dx = event.clientX - joystickOrigin.current.x;
-    const dy = event.clientY - joystickOrigin.current.y;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const dx = event.clientX - (rect.left + rect.width / 2);
+    const dy = event.clientY - (rect.top + rect.height / 2);
     const max = 43;
     const distance = Math.hypot(dx, dy) || 1;
     const scale = Math.min(1, max / distance);
-    moveVector.current = { x: dx / max * scale, y: dy / max * scale };
+    const x = Math.max(-1, Math.min(1, dx / max * scale));
+    const y = Math.max(-1, Math.min(1, dy / max * scale));
+    aim.current.set(x, -y);
+    setAimPoint({ x: 50 + x * 42, y: 50 + y * 42 });
     const knob = event.currentTarget.querySelector(".joystick-knob") as HTMLElement | null;
-    if (knob) knob.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`;
+    if (knob) knob.style.transform = "translate(" + (dx * scale) + "px, " + (dy * scale) + "px)";
   };
   const joystickUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    moveVector.current = { x: 0, y: 0 };
     const knob = event.currentTarget.querySelector(".joystick-knob") as HTMLElement | null;
     if (knob) knob.style.transform = "translate(0, 0)";
   };
@@ -400,8 +411,8 @@ export function Game() {
       </div>
       <div className="crosshair" style={{ left: aimPoint.x + "%", top: aimPoint.y + "%" }}><span /><span /></div>
       {damageArrow && <div className="damage-arrow" style={{ left: damageArrow.left + "%", top: damageArrow.top + "%", transform: `translate(-50%,-50%) rotate(${damageArrow.angle}deg)` }} aria-label="Incoming damage direction"><span /></div>}
-      <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "CAMERA ON" : "3D RANGE"}</span></div>
-      <div className="touch-joystick" onPointerDown={joystickDown} onPointerMove={joystickMove} onPointerUp={joystickUp} onPointerCancel={joystickUp} aria-label="Movement joystick"><div className="joystick-arrows">+</div><div className="joystick-knob" /></div>
+      <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "CAMERA ON" : "3D RANGE"} · {movementState} {movementSpeed.toFixed(1)} m/s</span></div>
+      <div className="touch-joystick" onPointerDown={joystickDown} onPointerMove={joystickMove} onPointerUp={joystickUp} onPointerCancel={joystickUp} aria-label="Movement joystick"><div className="joystick-arrows">⌖</div><div className="joystick-knob" /></div>
       <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onClick={fire} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>
       {grenadeThrowing && <div className="grenade-projectile" onAnimationEnd={detonateGrenade}><span /></div>}
       {explosion && <div className="grenade-blast" /> }
