@@ -1,13 +1,16 @@
 # REALSTRIKE AR
 
-A lightweight, landscape-first browser prototype for a camera-assisted augmented-reality game.
+A lightweight, landscape-first mobile shooter prototype built with React, TypeScript and Three.js.
 
-## Current prototype
-- Three.js low-detail training scene with capped pixel ratio and no real-time shadows.
-- Optional rear-camera preview (requires HTTPS and user permission).
-- Survival / Battle Royale mode-selection UI.
-- Pistol, AR and Sniper selection UI.
-- Prototype health, score and hit-feedback controls.
+## Current playable slice
+- Low-poly 3D target range designed to keep rendering costs low.
+- Tap/click inside the arena to move the aim reticle; press FIRE to shoot.
+- Pistol, AR and sniper have distinct damage, magazine capacity and fire rates.
+- Targets have health; hits, eliminations and score are tracked.
+- Survival training waves respawn a harder/larger target group after each clear.
+- Zombie-like targets and drone targets appear in the Survival training range.
+- Optional rear-camera preview behind the transparent 3D scene (HTTPS and permission required).
+- Landscape-first HUD with responsive compact layout.
 
 ## Run locally
 
@@ -17,8 +20,23 @@ npm run dev
 npm run build
 ```
 
-## Important status
-This is a foundation prototype, not a finished AR or multiplayer game. Shared spatial alignment, robust hit validation, matchmaking, authentication, persistent progression, native Android packaging and device-specific performance testing remain to be implemented. The current targets are local visual placeholders. Camera access requires HTTPS or localhost.
+## Honest implementation status
+
+This is a playable local target-range slice, not yet the full multiplayer AR game.
+
+Not implemented yet:
+- ARCore/world tracking and shared spatial anchors.
+- Nearby online matchmaking and synchronized player positions.
+- Real player-versus-player damage, health, elimination and anti-cheat validation.
+- Server-backed survival sessions, leaderboards, profiles and progression.
+- Native Android packaging and physical-device performance testing.
+
+The camera preview is not spatial AR tracking. A camera feed alone cannot determine where players or virtual objects are in the real world. The next architecture milestone is Android ARCore integration and a shared nearby-match coordinate system.
 
 ## Performance approach
-Keep geometry low-poly, avoid dynamic shadows, cap device pixel ratio, use compressed small textures, and test on physical low-memory Android devices before increasing effects.
+
+Keep geometry low-poly, avoid real-time shadows, cap device pixel ratio, use small compressed textures, and profile on the actual low-memory Android target before increasing effects.
+
+## Safety
+
+Use camera/location permissions only with clear player consent. Play in a clear, agreed area away from roads, traffic, stairs and other hazards. Virtual combat must never involve real weapons or physical contact.
