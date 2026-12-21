@@ -57,8 +57,39 @@ export function Game() {
     return () => navigator.geolocation.clearWatch(watchId);
   }, []);
   const spawnTargets = useCallback((scene: THREE.Scene, count: number) => {
-    targets.current.forEach(t => scene.remove(t));
+    targets.current.forEach(t => {
+      scene.remove(t);
+      t.traverse(o => {
+        if (o instanceof THREE.Mesh) {
+          o.geometry.dispose();
+          const m = o.material;
+          if (Array.isArray(m)) m.forEach(x => x.dispose()); else m.dispose();
+        }
+      });
+    });
     targets.current = [];
+
+    const mat = (color: number, roughness = 0.82, metalness = 0) =>
+      new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    const box = (parent: THREE.Object3D, size: [number, number, number], material: THREE.Material,
+      pos: [number, number, number], radius = 0) => {
+      const geometry = radius > 0
+        ? new THREE.BoxGeometry(size[0], size[1], size[2], 1, 1, 1)
+        : new THREE.BoxGeometry(...size);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(...pos);
+      parent.add(mesh);
+      return mesh;
+    };
+    const sphere = (parent: THREE.Object3D, radius: number, material: THREE.Material,
+      pos: [number, number, number], scale: [number, number, number] = [1, 1, 1]) => {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 10), material);
+      mesh.position.set(...pos);
+      mesh.scale.set(...scale);
+      parent.add(mesh);
+      return mesh;
+    };
+
     for (let i = 0; i < count; i++) {
       const g = new THREE.Group() as Target;
       const drone = mode === "survival" && i % 3 === 2;
@@ -66,26 +97,79 @@ export function Game() {
       const kind = rival ? "RIVAL" : drone ? "DRONE" : "ZOMBIE";
       const maxHp = drone ? 120 : rival ? 110 : 100;
       g.userData = { hp: maxHp, maxHp, dead: false, kind };
-      const bodyMat = new THREE.MeshStandardMaterial({ color: drone ? 0xc18b43 : rival ? 0xb94d59 : 0x4d9b72, roughness: 1 });
-      const body = new THREE.Mesh(drone ? new THREE.OctahedronGeometry(0.48, 0) : new THREE.CapsuleGeometry(0.34, 0.75, 3, 6), bodyMat);
-      body.position.y = drone ? 1.15 : 0.72;
-      body.userData.target = g;
-      body.userData.hitZone = "body";
-      g.add(body);
-      if (!drone) {
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshStandardMaterial({ color: 0xb9a18a }));
-        head.position.y = 1.42;
-        head.userData.target = g;
-        head.userData.hitZone = "head";
-        g.add(head);
+
+      if (drone) {
+        const shell = mat(0x8a653d, 0.38, 0.72);
+        const dark = mat(0x202b34, 0.5, 0.7);
+        const glow = new THREE.MeshStandardMaterial({ color: 0xffa62b, emissive: 0xff6a00, emissiveIntensity: 1.8, metalness: 0.35 });
+        const core = sphere(g, 0.37, shell, [0, 1.22, 0], [1.18, 0.8, 0.82]);
+        core.userData.target = g;
+        core.userData.hitZone = "body";
+        sphere(g, 0.19, glow, [0, 1.22, -0.34], [1, 0.8, 0.5]);
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.14, 8), dark);
+        top.position.y = 1.58; g.add(top);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.045, 6, 20), glow);
+        ring.rotation.x = Math.PI / 2; ring.position.y = 1.12; g.add(ring);
+        for (const side of [-1, 1]) {
+          const arm = box(g, [0.72, 0.09, 0.12], dark, [side * 0.62, 1.22, 0]);
+          arm.rotation.z = side * -0.08;
+          const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.07, 10), shell);
+          rotor.position.set(side * 0.98, 1.25, 0); g.add(rotor);
+          const blade = box(g, [0.52, 0.025, 0.055], glow, [side * 0.98, 1.31, 0]);
+          blade.rotation.y = 0.4;
+        }
+        const tail = box(g, [0.12, 0.12, 0.42], dark, [0, 1.18, 0.46]);
+        tail.rotation.x = 0.25;
       } else {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.63, 0.045, 4, 12), new THREE.MeshStandardMaterial({ color: 0xe3b35e }));
-        ring.rotation.x = Math.PI / 2;
-        ring.position.y = 1.15;
-        ring.userData.target = g;
-        g.add(ring);
+        const skin = mat(rival ? 0x9b806c : 0x71816a);
+        const cloth = mat(rival ? 0x283b4b : 0x3c5140);
+        const armor = mat(rival ? 0x465a6a : 0x354438, 0.52, 0.28);
+        const dark = mat(0x182127, 0.68, 0.18);
+        const boots = mat(0x171c20);
+        const eye = new THREE.MeshStandardMaterial({ color: rival ? 0x63c7ff : 0xff4b2d, emissive: rival ? 0x1477bb : 0xb51b0a, emissiveIntensity: 1.4 });
+        // Torso, rigged shoulders, pelvis and layered field gear.
+        const torso = box(g, [0.72, 0.82, 0.38], cloth, [0, 1.27, 0]);
+        torso.userData.target = g; torso.userData.hitZone = "body";
+        box(g, [0.62, 0.43, 0.12], armor, [0, 1.36, -0.23]);
+        box(g, [0.28, 0.22, 0.08], dark, [0, 1.31, -0.31]);
+        box(g, [0.62, 0.18, 0.36], dark, [0, 0.78, 0]);
+        box(g, [0.76, 0.11, 0.43], armor, [0, 0.91, 0]);
+        // Head, jaw, helmet/hood and readable glowing eyes.
+        sphere(g, 0.235, skin, [0, 1.91, 0], [0.88, 1.08, 0.9]);
+        const hood = new THREE.Mesh(new THREE.SphereGeometry(0.255, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), rival ? armor : dark);
+        hood.position.set(0, 2.02, 0.015); g.add(hood);
+        box(g, [0.25, 0.11, 0.18], dark, [0, 1.78, -0.12]);
+        sphere(g, 0.045, eye, [-0.085, 1.94, -0.197], [1, 0.65, 0.55]);
+        sphere(g, 0.045, eye, [0.085, 1.94, -0.197], [1, 0.65, 0.55]);
+        // Shoulder pads and articulated upper/lower limbs.
+        const limbPivots: THREE.Group[] = [];
+        for (const side of [-1, 1]) {
+          sphere(g, 0.19, armor, [side * 0.48, 1.58, 0], [1.12, 0.9, 0.9]);
+          const arm = new THREE.Group();
+          arm.position.set(side * 0.5, 1.52, 0);
+          g.add(arm); limbPivots.push(arm);
+          const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.31, 3, 7), cloth);
+          upper.position.y = -0.22; arm.add(upper);
+          const elbow = sphere(arm, 0.105, dark, [0, -0.43, 0]);
+          const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.27, 3, 7), armor);
+          forearm.position.set(0, -0.62, -0.015); arm.add(forearm);
+          sphere(arm, 0.09, skin, [0, -0.82, -0.035]);
+          const leg = new THREE.Group();
+          leg.position.set(side * 0.2, 0.78, 0); g.add(leg); limbPivots.push(leg);
+          const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.32, 3, 7), cloth);
+          thigh.position.y = -0.22; leg.add(thigh);
+          const knee = sphere(leg, 0.12, armor, [0, -0.43, -0.02]);
+          const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.28, 3, 7), dark);
+          shin.position.set(0, -0.63, 0); leg.add(shin);
+          box(leg, [0.22, 0.13, 0.36], boots, [0, -0.83, -0.07]);
+        }
+        g.userData.limbs = limbPivots;
+        const belt = box(g, [0.68, 0.13, 0.42], dark, [0, 0.91, -0.02]);
+        box(g, [0.18, 0.18, 0.12], armor, [-0.31, 0.92, -0.08]);
+        box(g, [0.18, 0.18, 0.12], armor, [0.31, 0.92, -0.08]);
       }
-      g.position.set((i - (count - 1) / 2) * 1.55, 0, -4 - (i % 2) * 1.2);
+
+      g.position.set((i - (count - 1) / 2) * 1.75, 0, -4.4 - (i % 2) * 1.45);
       scene.add(g);
       targets.current.push(g);
     }
@@ -140,6 +224,10 @@ export function Game() {
           target.rotation.y += 0.006;
         } else {
           target.rotation.y = Math.sin(now * 0.55 + index * 1.7) * 0.08;
+          const limbs = target.userData.limbs as THREE.Group[] | undefined;
+          limbs?.forEach((limb, limbIndex) => {
+            limb.rotation.x = Math.sin(now * 2.4 + index + limbIndex * Math.PI) * (limbIndex < 2 ? 0.1 : 0.07);
+          });
         }
       });
       renderer.render(scene, camera);
@@ -178,6 +266,56 @@ export function Game() {
   useEffect(() => {
     setAmmo(WEAPONS[weapon].capacity);
   }, [weapon]);
+
+  useEffect(() => {
+    const camera = cameraRef.current;
+    if (!camera) return;
+    const view = new THREE.Group();
+    const metal = new THREE.MeshStandardMaterial({ color: 0x303b43, metalness: 0.82, roughness: 0.28 });
+    const polymer = new THREE.MeshStandardMaterial({ color: 0x171d22, metalness: 0.24, roughness: 0.72 });
+    const accent = new THREE.MeshStandardMaterial({ color: 0x9c252b, metalness: 0.5, roughness: 0.42 });
+    const addBox = (size: [number,number,number], material: THREE.Material, pos: [number,number,number], rot: [number,number,number] = [0,0,0]) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+      mesh.position.set(...pos); mesh.rotation.set(...rot); view.add(mesh); return mesh;
+    };
+    const addCylinder = (radiusTop: number, radiusBottom: number, height: number, material: THREE.Material, pos: [number,number,number], rot: [number,number,number] = [0,0,0]) => {
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop,radiusBottom,height,10),material);
+      mesh.position.set(...pos); mesh.rotation.set(...rot); view.add(mesh); return mesh;
+    };
+    if (weapon === "PISTOL") {
+      addBox([0.13,0.17,0.42],metal,[0,0,0]);
+      addBox([0.105,0.22,0.13],polymer,[0,-0.17,0.1],[0.22,0,0]);
+      addCylinder(0.047,0.047,0.34,metal,[0,0.015,-0.35],[Math.PI/2,0,0]);
+      addBox([0.16,0.035,0.09],accent,[0,0.105,-0.12]);
+    } else {
+      const long = weapon === "SNIPER";
+      addBox([0.18,0.2,long ? 1.1 : 0.78],metal,[0,0,0]);
+      addBox([0.15,0.25,0.27],polymer,[0,-0.2,0.15],[0.12,0,0]);
+      addBox([0.14,0.31,0.17],polymer,[0,-0.2,-0.23]);
+      addBox([0.12,0.3,0.11],polymer,[0,-0.24,0.03]);
+      addCylinder(0.045,0.045,long ? 0.85 : 0.5,metal,[0,0.02,long ? -0.82 : -0.57],[Math.PI/2,0,0]);
+      if (long) {
+        addCylinder(0.105,0.105,0.42,polymer,[0,0.19,-0.32],[Math.PI/2,0,0]);
+        addCylinder(0.075,0.075,0.28,accent,[0,0.19,-0.32],[Math.PI/2,0,0]);
+      } else {
+        addBox([0.12,0.1,0.26],polymer,[0,0.15,-0.2]);
+        addBox([0.06,0.07,0.3],accent,[0,0.22,-0.2]);
+      }
+    }
+    view.position.set(0.42,-0.34,-0.72);
+    view.rotation.set(-0.08,-0.12,0.02);
+    camera.add(view);
+    return () => {
+      camera.remove(view);
+      view.traverse(o => {
+        if (o instanceof THREE.Mesh) {
+          o.geometry.dispose();
+          const m = o.material;
+          if (Array.isArray(m)) m.forEach(x => x.dispose()); else m.dispose();
+        }
+      });
+    };
+  }, [weapon, cameraRef.current]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
