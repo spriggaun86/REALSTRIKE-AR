@@ -166,6 +166,7 @@ export default function App() {
     camera.position.set(0, 1.55, 6);
     camera.lookAt(0, 1.55, 0);
     camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
     raycaster.current.setFromCamera(aim.current, camera);
     const live = targets.current.filter(t => !t.userData.dead);
     const hits = raycaster.current.intersectObjects(live, true);
