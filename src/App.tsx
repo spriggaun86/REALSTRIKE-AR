@@ -297,7 +297,7 @@ export function Game() {
     const camera = cameraRef.current;
     if (camera) {
       const direction = new THREE.Vector3(aim.current.x, aim.current.y, 0.5).unproject(camera).sub(camera.position).normalize();
-      const blastPoint = camera.position.clone().add(direction.multiplyScalar(5));
+      const blastPoint = camera.position.clone().add(direction.multiplyScalar(10));
       targets.current.forEach(target => {
         if (target.userData.dead) return;
         if (target.position.distanceTo(blastPoint) < 3.2) {
@@ -327,6 +327,10 @@ export function Game() {
     setKills(0);
     setHp(100);
     setDamageArrow(null);
+    setGrenades(2);
+    setGrenadeThrowing(false);
+    setExplosion(false);
+    setAimMode(false);
     setMessage(next === "survival" ? "SURVIVAL — CLEAR THE ZOMBIE AND DRONE WAVES" : "BATTLE ROYALE — OUTLAST THE RIVALS");
   }
 
