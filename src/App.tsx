@@ -4,11 +4,12 @@ import * as THREE from "three";
 type Mode = "survival" | "battle";
 type Weapon = "PISTOL" | "AR" | "SNIPER";
 type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string } };
+type DamageArrow = { left: number; top: number; angle: number };
 
-const WEAPONS: Record<Weapon, { damage: number; capacity: number; cooldown: number; label: string }> = {
-  PISTOL: { damage: 1, capacity: 12, cooldown: 380, label: "SIDEARM" },
-  AR: { damage: 1, capacity: 30, cooldown: 115, label: "ASSAULT RIFLE" },
-  SNIPER: { damage: 3, capacity: 5, cooldown: 850, label: "SNIPER RIFLE" }
+const WEAPONS: Record<Weapon, { damage: number; headshot: number; capacity: number; cooldown: number; label: string }> = {
+  PISTOL: { damage: 25, headshot: 50, capacity: 12, cooldown: 380, label: "SIDEARM" },
+  AR: { damage: 20, headshot: 40, capacity: 30, cooldown: 115, label: "ASSAULT RIFLE" },
+  SNIPER: { damage: 75, headshot: 150, capacity: 5, cooldown: 850, label: "SNIPER RIFLE" }
 };
 
 export default function App() {
@@ -17,12 +18,15 @@ export default function App() {
   const stream = useRef<MediaStream | null>(null);
   const targets = useRef<Target[]>([]);
   const raycaster = useRef(new THREE.Raycaster());
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const damageTimeout = useRef<number | null>(null);
   const aim = useRef(new THREE.Vector2(0, 0));
   const lastShot = useRef(0);
   const [mode, setMode] = useState<Mode>("survival");
   const [weapon, setWeapon] = useState<Weapon>("PISTOL");
   const [cameraOn, setCameraOn] = useState(false);
-  const hp = 100;
+  const [hp, setHp] = useState(100);
+  const [damageArrow, setDamageArrow] = useState<DamageArrow | null>(null);
   const [score, setScore] = useState(0);
   const [ammo, setAmmo] = useState(WEAPONS.PISTOL.capacity);
   const [message, setMessage] = useState("RANGE HOT — TAP A TARGET, THEN FIRE");
@@ -36,16 +40,18 @@ export default function App() {
     for (let i = 0; i < count; i++) {
       const g = new THREE.Group() as Target;
       const drone = mode === "survival" && i % 3 === 2;
-      g.userData = { hp: drone ? 2 : 3, maxHp: drone ? 2 : 3, dead: false, kind: drone ? "DRONE" : "ZOMBIE" };
+      g.userData = { hp: drone ? 120 : 100, maxHp: drone ? 120 : 100, dead: false, kind: drone ? "DRONE" : "ZOMBIE" };
       const bodyMat = new THREE.MeshStandardMaterial({ color: drone ? 0xc18b43 : 0x4d9b72, roughness: 1 });
       const body = new THREE.Mesh(drone ? new THREE.OctahedronGeometry(0.48, 0) : new THREE.CapsuleGeometry(0.34, 0.75, 3, 6), bodyMat);
       body.position.y = drone ? 1.15 : 0.72;
       body.userData.target = g;
+      body.userData.hitZone = "body";
       g.add(body);
       if (!drone) {
         const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshStandardMaterial({ color: 0xb9a18a }));
         head.position.y = 1.42;
         head.userData.target = g;
+        head.userData.hitZone = "head";
         g.add(head);
       } else {
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.63, 0.045, 4, 12), new THREE.MeshStandardMaterial({ color: 0xe3b35e }));
@@ -66,6 +72,7 @@ export default function App() {
     const scene = new THREE.Scene();
     sceneRef.current = scene;
     const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 80);
+    cameraRef.current = camera;
     camera.position.set(0, 1.55, 6);
     const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
@@ -119,6 +126,7 @@ export default function App() {
         }
       });
       sceneRef.current = null;
+      cameraRef.current = null;
       targets.current = [];
     };
   }, [spawnTargets]);
@@ -130,6 +138,47 @@ export default function App() {
   useEffect(() => {
     setAmmo(WEAPONS[weapon].capacity);
   }, [weapon]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const el = event.target as HTMLElement | null;
+      if (el && ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) return;
+      if (event.key === "1") setWeapon("PISTOL");
+      if (event.key === "2") setWeapon("AR");
+      if (event.key === "3") setWeapon("SNIPER");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (mode !== "survival") return;
+    const attackTimer = window.setInterval(() => {
+      const camera = cameraRef.current;
+      const active = targets.current.filter(t => !t.userData.dead);
+      if (!camera || !active.length || hp <= 0) return;
+      const attacker = active[Math.floor(Math.random() * active.length)];
+      const worldPos = attacker.position.clone();
+      worldPos.y += attacker.userData.kind === "DRONE" ? 1.2 : 1.4;
+      const projected = worldPos.project(camera);
+      const dx = projected.x;
+      const dy = -projected.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const nx = dx / length;
+      const ny = dy / length;
+      setDamageArrow({ left: 50 + nx * 34, top: 50 + ny * 34, angle: Math.atan2(ny, nx) * 180 / Math.PI + 90 });
+      if (damageTimeout.current !== null) window.clearTimeout(damageTimeout.current);
+      damageTimeout.current = window.setTimeout(() => setDamageArrow(null), 900);
+      const damage = attacker.userData.kind === "DRONE" ? 12 : 8;
+      setHp(current => {
+        const next = Math.max(0, current - damage);
+        if (next === 0) setMessage("YOU ARE DOWN — SURVIVAL ROUND OVER");
+        else setMessage("INCOMING HIT — DIRECTION MARKED");
+        return next;
+      });
+    }, 4200);
+    return () => window.clearInterval(attackTimer);
+  }, [mode, hp, wave]);
 
   useEffect(() => () => {
     stream.current?.getTracks().forEach(track => track.stop());
@@ -162,24 +211,23 @@ export default function App() {
     setAmmo(a => Math.max(0, a - 1));
     const scene = sceneRef.current;
     if (!scene) return;
-    const camera = new THREE.PerspectiveCamera(65, mount.current ? mount.current.clientWidth / mount.current.clientHeight : 1, 0.1, 80);
-    camera.position.set(0, 1.55, 6);
-    camera.lookAt(0, 1.55, 0);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld(true);
+    const camera = cameraRef.current;
+    if (!camera) return;
     raycaster.current.setFromCamera(aim.current, camera);
     const live = targets.current.filter(t => !t.userData.dead);
     const hits = raycaster.current.intersectObjects(live, true);
     if (!hits.length) { setMessage("SHOT MISSED — ADJUST YOUR AIM"); return; }
     const target = (hits[0].object.userData.target || hits[0].object.parent) as Target;
     if (!target || target.userData.dead) return;
-    target.userData.hp -= stats.damage;
+    const isHeadshot = hits[0].object.userData.hitZone === "head";
+    const damage = isHeadshot ? stats.headshot : stats.damage;
+    target.userData.hp -= damage;
     if (target.userData.hp <= 0) {
       target.userData.dead = true;
       target.visible = false;
       setScore(s => s + (target.userData.kind === "DRONE" ? 150 : 100));
       setKills(k => k + 1);
-      setMessage(`${target.userData.kind} ELIMINATED  +${target.userData.kind === "DRONE" ? 150 : 100}`);
+      setMessage(`${isHeadshot ? "HEADSHOT" : "ELIMINATED"} — ${target.userData.kind} DOWN`);
       const remaining = targets.current.filter(t => !t.userData.dead).length;
       if (remaining === 0 && mode === "survival") {
         setWave(w => w + 1);
@@ -188,7 +236,7 @@ export default function App() {
         setMessage("RANGE CLEARED — RESET TO PLAY AGAIN");
       }
     } else {
-      setMessage(`HIT CONFIRMED — ${target.userData.hp} HP LEFT`);
+      setMessage(`${isHeadshot ? "HEADSHOT" : "BODY HIT"} — ${damage} DAMAGE · ${target.userData.hp} HP LEFT`);
     }
   }, [ammo, weapon, mode]);
 
@@ -202,6 +250,8 @@ export default function App() {
     setWave(1);
     setScore(0);
     setKills(0);
+    setHp(100);
+    setDamageArrow(null);
     setMessage(next === "survival" ? "SURVIVAL TRAINING — CLEAR EACH WAVE" : "BATTLE ROYALE PRACTICE RANGE — LOCAL ONLY");
   }
 
@@ -218,6 +268,7 @@ export default function App() {
         <div className="score"><small>{mode === "survival" ? "WAVE " + wave : "ELIMINATIONS"}</small><strong>{mode === "survival" ? String(wave).padStart(2, "0") : kills.toString().padStart(2, "0")}</strong><small className="points">SCORE {score.toString().padStart(5, "0")}</small></div>
       </div>
       <div className="crosshair" style={{ left: aimPoint.x + "%", top: aimPoint.y + "%" }}><span /><span /></div>
+      {damageArrow && <div className="damage-arrow" style={{ left: damageArrow.left + "%", top: damageArrow.top + "%", transform: `translate(-50%,-50%) rotate(${damageArrow.angle}deg)` }} aria-label="Incoming damage direction"><span /></div>}
       <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "CAMERA ON" : "3D RANGE"}</span></div>
     </section>
     <section className="controls">
@@ -225,10 +276,10 @@ export default function App() {
         <button className={mode === "survival" ? "active" : ""} onClick={() => changeMode("survival")}>SURVIVAL</button>
         <button className={mode === "battle" ? "active" : ""} onClick={() => changeMode("battle")}>BATTLE ROYALE</button>
       </div>
-      <div className="weapon-row">{(["PISTOL", "AR", "SNIPER"] as Weapon[]).map(w => <button key={w} onClick={() => setWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}>{w}<small>{WEAPONS[w].damage} DMG</small></button>)}</div>
+      <div className="weapon-row">{(["PISTOL", "AR", "SNIPER"] as Weapon[]).map((w, i) => <button key={w} onClick={() => setWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {w}<small>{WEAPONS[w].damage} BODY / {WEAPONS[w].headshot} HEAD</small></button>)}</div>
       <div className="ammo-row"><span>{WEAPONS[weapon].label}</span><strong>{ammo} / {WEAPONS[weapon].capacity}</strong><button className="reload" onClick={reload}>RELOAD</button></div>
       <div className="action-row"><button className="secondary" onClick={enableCamera}>{cameraOn ? "CAMERA ACTIVE" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire}>FIRE</button></div>
-      <p className="notice">Playable local target-range slice: tap the arena to aim, then FIRE. Survival waves and scoring work locally. Online matchmaking, shared AR positioning, player combat and account saves are still not connected.</p>
+      <p className="notice">Local prototype: tap to aim, FIRE to shoot, and switch weapons with 1 / 2 / 3. Headshots deal bonus damage. Survival targets can hit back and show a directional damage arrow. Online player combat and shared AR tracking are not connected yet.</p>
     </section>
   </main>;
 }
