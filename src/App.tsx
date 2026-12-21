@@ -72,10 +72,8 @@ export function Game() {
     const mat = (color: number, roughness = 0.82, metalness = 0) =>
       new THREE.MeshStandardMaterial({ color, roughness, metalness });
     const box = (parent: THREE.Object3D, size: [number, number, number], material: THREE.Material,
-      pos: [number, number, number], radius = 0) => {
-      const geometry = radius > 0
-        ? new THREE.BoxGeometry(size[0], size[1], size[2], 1, 1, 1)
-        : new THREE.BoxGeometry(...size);
+      pos: [number, number, number]) => {
+      const geometry = new THREE.BoxGeometry(...size);
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(...pos);
       parent.add(mesh);
@@ -135,7 +133,8 @@ export function Game() {
         box(g, [0.62, 0.18, 0.36], dark, [0, 0.78, 0]);
         box(g, [0.76, 0.11, 0.43], armor, [0, 0.91, 0]);
         // Head, jaw, helmet/hood and readable glowing eyes.
-        sphere(g, 0.235, skin, [0, 1.91, 0], [0.88, 1.08, 0.9]);
+        const head = sphere(g, 0.235, skin, [0, 1.91, 0], [0.88, 1.08, 0.9]);
+        head.userData.target = g; head.userData.hitZone = "head";
         const hood = new THREE.Mesh(new THREE.SphereGeometry(0.255, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), rival ? armor : dark);
         hood.position.set(0, 2.02, 0.015); g.add(hood);
         box(g, [0.25, 0.11, 0.18], dark, [0, 1.78, -0.12]);
@@ -150,7 +149,7 @@ export function Game() {
           g.add(arm); limbPivots.push(arm);
           const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.31, 3, 7), cloth);
           upper.position.y = -0.22; arm.add(upper);
-          const elbow = sphere(arm, 0.105, dark, [0, -0.43, 0]);
+          sphere(arm, 0.105, dark, [0, -0.43, 0]);
           const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.27, 3, 7), armor);
           forearm.position.set(0, -0.62, -0.015); arm.add(forearm);
           sphere(arm, 0.09, skin, [0, -0.82, -0.035]);
@@ -158,17 +157,23 @@ export function Game() {
           leg.position.set(side * 0.2, 0.78, 0); g.add(leg); limbPivots.push(leg);
           const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.32, 3, 7), cloth);
           thigh.position.y = -0.22; leg.add(thigh);
-          const knee = sphere(leg, 0.12, armor, [0, -0.43, -0.02]);
+          sphere(leg, 0.12, armor, [0, -0.43, -0.02]);
           const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.28, 3, 7), dark);
           shin.position.set(0, -0.63, 0); leg.add(shin);
           box(leg, [0.22, 0.13, 0.36], boots, [0, -0.83, -0.07]);
         }
         g.userData.limbs = limbPivots;
-        const belt = box(g, [0.68, 0.13, 0.42], dark, [0, 0.91, -0.02]);
+        box(g, [0.68, 0.13, 0.42], dark, [0, 0.91, -0.02]);
         box(g, [0.18, 0.18, 0.12], armor, [-0.31, 0.92, -0.08]);
         box(g, [0.18, 0.18, 0.12], armor, [0.31, 0.92, -0.08]);
       }
 
+      g.traverse(o => {
+        if (o instanceof THREE.Mesh && !o.userData.target) {
+          o.userData.target = g;
+          o.userData.hitZone = "body";
+        }
+      });
       g.position.set((i - (count - 1) / 2) * 1.75, 0, -4.4 - (i % 2) * 1.45);
       scene.add(g);
       targets.current.push(g);
@@ -315,7 +320,7 @@ export function Game() {
         }
       });
     };
-  }, [weapon, cameraRef.current]);
+  }, [weapon, aimMode]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
