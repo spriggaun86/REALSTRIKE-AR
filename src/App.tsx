@@ -22,7 +22,7 @@ export default function App() {
   const [mode, setMode] = useState<Mode>("survival");
   const [weapon, setWeapon] = useState<Weapon>("PISTOL");
   const [cameraOn, setCameraOn] = useState(false);
-  const [hp, setHp] = useState(100);
+  const hp = 100;
   const [score, setScore] = useState(0);
   const [ammo, setAmmo] = useState(WEAPONS.PISTOL.capacity);
   const [message, setMessage] = useState("RANGE HOT — TAP A TARGET, THEN FIRE");
