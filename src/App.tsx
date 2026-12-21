@@ -162,7 +162,6 @@ export default function App() {
     setAmmo(a => Math.max(0, a - 1));
     const scene = sceneRef.current;
     if (!scene) return;
-    raycaster.current.setFromCamera(aim.current, new THREE.PerspectiveCamera());
     const camera = new THREE.PerspectiveCamera(65, mount.current ? mount.current.clientWidth / mount.current.clientHeight : 1, 0.1, 80);
     camera.position.set(0, 1.55, 6);
     camera.lookAt(0, 1.55, 0);
