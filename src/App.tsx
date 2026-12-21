@@ -287,6 +287,39 @@ export function Game() {
       const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop,radiusBottom,height,10),material);
       mesh.position.set(...pos); mesh.rotation.set(...rot); view.add(mesh); return mesh;
     };
+    const sleeve = new THREE.MeshStandardMaterial({ color: 0x303c38, roughness: 0.96 });
+    const glove = new THREE.MeshStandardMaterial({ color: 0x171e22, roughness: 0.9 });
+    const exposedSkin = new THREE.MeshStandardMaterial({ color: 0x9a7962, roughness: 0.95 });
+    const addArm = (x: number, y: number, z: number, length: number, angle: number) => {
+      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, length, 4, 8), sleeve);
+      forearm.position.set(x, y, z); forearm.rotation.z = angle; view.add(forearm);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.1, 10), glove);
+      cuff.position.set(x + Math.sin(angle) * length * 0.42, y + Math.cos(angle) * length * 0.42, z);
+      cuff.rotation.z = angle; view.add(cuff);
+    };
+    const addGlovedHand = (x: number, y: number, z: number, rotation = 0) => {
+      const hand = new THREE.Group();
+      hand.position.set(x, y, z); hand.rotation.z = rotation; view.add(hand);
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.12, 0.13), glove);
+      hand.add(palm);
+      for (let finger = 0; finger < 4; finger++) {
+        const offset = (finger - 1.5) * 0.034;
+        const segment = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.055, 3, 6), exposedSkin);
+        segment.position.set(offset, -0.09, -0.005); hand.add(segment);
+        const gloveTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.025, 3, 6), glove);
+        gloveTip.position.set(offset, -0.045, -0.005); hand.add(gloveTip);
+      }
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.06, 3, 6), glove);
+      thumb.position.set(0.095, -0.005, -0.005); thumb.rotation.z = -0.8; hand.add(thumb);
+      return hand;
+    };
+    // First-person striker forearms and fingerless tactical gloves, not floating weapon-only geometry.
+    addArm(0.27, -0.22, 0.18, 0.38, -0.48);
+    addGlovedHand(0.1, -0.13, 0.015, -0.2);
+    if (weapon !== "PISTOL") {
+      addArm(-0.22, -0.28, 0.08, 0.34, 0.46);
+      addGlovedHand(-0.18, -0.12, -0.32, 0.25);
+    }
     if (weapon === "PISTOL") {
       addBox([0.13,0.17,0.42],metal,[0,0,0]);
       addBox([0.105,0.22,0.13],polymer,[0,-0.17,0.1],[0.22,0,0]);
