@@ -71,3 +71,5 @@
 .roadmap-items span{font-size:12px;font-weight:950}
 .site-footer>span{font-size:10px;font-weight:800}
 @media(max-width:760px){.hero-lead{font-size:15px}.nav-links a{font-size:10px}.section-heading>p,.mode-card-copy p{font-size:13px}.download-copy>p:not(.eyebrow){font-size:13px}}
+.native-camera-live .arena{background:transparent!important}
+.native-camera-live .three-view{background:transparent!important}
