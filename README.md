@@ -11,7 +11,9 @@ A lightweight, landscape-first mobile shooter prototype built with React, TypeSc
 - Separate body-shot and headshot damage values: pistol 25 / 50, AR 20 / 40, sniper 75 / 150.
 - Zombie and drone training targets can deal incoming damage in Survival; a red directional indicator points toward the attacking target.
 - Survival training waves respawn a harder/larger target group after each clear.
-- Zombie-like targets and drone targets appear in the Survival training range.
+- Zombie and drone targets appear in Survival, with wave scaling and incoming attacks.
+- Battle Royale has a separate rival-unit practice loop, elimination scoring, remaining-alive counter and incoming attacks.
+- Both modes share the same weapon, headshot, health and directional damage systems.
 - Optional rear-camera preview behind the transparent 3D scene (HTTPS and permission required).
 - Landscape-first HUD with responsive compact layout.
 
@@ -30,7 +32,7 @@ This is a playable local target-range slice, not yet the full multiplayer AR gam
 Not implemented yet:
 - ARCore/world tracking and shared spatial anchors.
 - Nearby online matchmaking and synchronized player positions.
-- Real player-versus-player damage, health, elimination and anti-cheat validation. The current incoming-damage arrow is driven by local Survival target attacks, not networked enemy shots.
+- Real player-versus-player damage, health, elimination and anti-cheat validation. Both modes currently use local training units; the damage arrow is not yet driven by networked enemy shots.
 - Server-backed survival sessions, leaderboards, profiles and progression.
 - Native Android packaging and physical-device performance testing.
 
