@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
 
 type Mode = "survival" | "battle";
@@ -22,6 +22,12 @@ export function Game() {
   const damageTimeout = useRef<number | null>(null);
   const aim = useRef(new THREE.Vector2(0, 0));
   const lastShot = useRef(0);
+  const moveVector = useRef({ x: 0, y: 0 });
+  const joystickOrigin = useRef({ x: 0, y: 0 });
+  const [aimMode, setAimMode] = useState(false);
+  const [grenades, setGrenades] = useState(2);
+  const [grenadeThrowing, setGrenadeThrowing] = useState(false);
+  const [explosion, setExplosion] = useState(false);
   const [mode, setMode] = useState<Mode>("survival");
   const [weapon, setWeapon] = useState<Weapon>("PISTOL");
   const [cameraOn, setCameraOn] = useState(false);
@@ -80,6 +86,8 @@ export function Game() {
     const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
     renderer.setSize(mount.current.clientWidth, mount.current.clientHeight);
+    camera.fov = aimMode ? 43 : 65;
+    camera.updateProjectionMatrix();
     renderer.domElement.style.touchAction = "none";
     mount.current.appendChild(renderer.domElement);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x344455, 2));
@@ -109,6 +117,8 @@ export function Game() {
     const animate = () => {
       frame = requestAnimationFrame(animate);
       const now = performance.now() * 0.001;
+      camera.position.x = THREE.MathUtils.clamp(camera.position.x + moveVector.current.x * 0.055, -4.5, 4.5);
+      camera.position.z = THREE.MathUtils.clamp(camera.position.z - moveVector.current.y * 0.055, 1.5, 9);
       targets.current.forEach((target, index) => {
         if (target.userData.dead) return;
         if (target.userData.kind === "DRONE") {
@@ -145,7 +155,7 @@ export function Game() {
       cameraRef.current = null;
       targets.current = [];
     };
-  }, [spawnTargets]);
+  }, [spawnTargets, aimMode]);
 
   useEffect(() => {
     if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave, 8) : 5);
@@ -251,6 +261,60 @@ export function Game() {
     }
   }, [ammo, weapon, mode]);
 
+  const joystickDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const rect = event.currentTarget.getBoundingClientRect();
+    joystickOrigin.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    joystickMove(event);
+  };
+  const joystickMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.buttons === 0 && event.type !== "pointerdown") return;
+    const dx = event.clientX - joystickOrigin.current.x;
+    const dy = event.clientY - joystickOrigin.current.y;
+    const max = 43;
+    const distance = Math.hypot(dx, dy) || 1;
+    const scale = Math.min(1, max / distance);
+    moveVector.current = { x: dx / max * scale, y: dy / max * scale };
+    const knob = event.currentTarget.querySelector(".joystick-knob") as HTMLElement | null;
+    if (knob) knob.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`;
+  };
+  const joystickUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    moveVector.current = { x: 0, y: 0 };
+    const knob = event.currentTarget.querySelector(".joystick-knob") as HTMLElement | null;
+    if (knob) knob.style.transform = "translate(0, 0)";
+  };
+
+  function throwGrenade() {
+    if (grenades <= 0 || grenadeThrowing || hp <= 0) return;
+    setGrenades(n => n - 1);
+    setGrenadeThrowing(true);
+    setMessage("GRENADE OUT — CLEAR THE BLAST ZONE");
+  }
+
+  function detonateGrenade() {
+    setGrenadeThrowing(false);
+    setExplosion(true);
+    const camera = cameraRef.current;
+    if (camera) {
+      const direction = new THREE.Vector3(aim.current.x, aim.current.y, 0.5).unproject(camera).sub(camera.position).normalize();
+      const blastPoint = camera.position.clone().add(direction.multiplyScalar(5));
+      targets.current.forEach(target => {
+        if (target.userData.dead) return;
+        if (target.position.distanceTo(blastPoint) < 3.2) {
+          target.userData.hp -= 80;
+          if (target.userData.hp <= 0) {
+            target.userData.dead = true;
+            target.visible = false;
+            setScore(value => value + (target.userData.kind === "DRONE" ? 150 : target.userData.kind === "RIVAL" ? 200 : 100));
+            setKills(value => value + 1);
+          }
+        }
+      });
+    }
+    setMessage("GRENADE DETONATED — BLAST DAMAGE DEALT");
+    window.setTimeout(() => setExplosion(false), 420);
+  }
+
   function reload() {
     setAmmo(WEAPONS[weapon].capacity);
     setMessage("MAGAZINE RELOADED");
@@ -281,6 +345,10 @@ export function Game() {
       <div className="crosshair" style={{ left: aimPoint.x + "%", top: aimPoint.y + "%" }}><span /><span /></div>
       {damageArrow && <div className="damage-arrow" style={{ left: damageArrow.left + "%", top: damageArrow.top + "%", transform: `translate(-50%,-50%) rotate(${damageArrow.angle}deg)` }} aria-label="Incoming damage direction"><span /></div>}
       <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "CAMERA ON" : "3D RANGE"}</span></div>
+      <div className="touch-joystick" onPointerDown={joystickDown} onPointerMove={joystickMove} onPointerUp={joystickUp} onPointerCancel={joystickUp} aria-label="Movement joystick"><div className="joystick-arrows">+</div><div className="joystick-knob" /></div>
+      <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onClick={fire} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>
+      {grenadeThrowing && <div className="grenade-projectile" onAnimationEnd={detonateGrenade}><span /></div>}
+      {explosion && <div className="grenade-blast" /> }
     </section>
     <section className="controls">
       <div className="mode-tabs">
