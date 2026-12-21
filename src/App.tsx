@@ -269,7 +269,7 @@ export default function App() {
   return <main className="app">
     <header>
       <div className="brand"><span className="mark">R</span><div><b>REALSTRIKE</b><small>AR COMBAT PROTOTYPE</small></div></div>
-      <div className="status"><i /> BUILD 0.2 · LOCAL TEST</div>
+      <div className="status"><i /> BUILD 0.3 · LOCAL TEST</div>
     </header>
     <section className="arena">
       <video ref={video} autoPlay playsInline muted className={cameraOn ? "camera live" : "camera"} />
