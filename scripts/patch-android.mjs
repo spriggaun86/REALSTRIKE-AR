@@ -3,6 +3,12 @@ import { dirname } from "node:path";
 
 const manifestPath = "android/app/src/main/AndroidManifest.xml";
 let manifest = await readFile(manifestPath, "utf8");
+if (!manifest.includes("android.permission.CAMERA")) {
+  manifest = manifest.replace(
+    "</manifest>",
+    '    <uses-permission android:name="android.permission.CAMERA" />\\n</manifest>'
+  );
+}
 manifest = manifest
   .replace(/android:icon="@mipmap\/ic_launcher"/g, 'android:icon="@drawable/ic_launcher"')
   .replace(/android:roundIcon="@mipmap\/ic_launcher_round"/g, 'android:roundIcon="@drawable/ic_launcher"');
