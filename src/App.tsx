@@ -366,7 +366,27 @@ export function Game() {
     setMessage(next === "survival" ? "SURVIVAL — CLEAR THE ZOMBIE AND DRONE WAVES" : "BATTLE ROYALE — OUTLAST THE RIVALS");
   }
 
-  return <main className="app">
+  async function toggleCamera() {
+    if (!cameraOn) return enableCamera();
+    try {
+      if (nativeCameraActive.current) {
+        await CameraPreview.stop();
+        nativeCameraActive.current = false;
+      }
+      stream.current?.getTracks().forEach(track => track.stop());
+      stream.current = null;
+      if (video.current) video.current.srcObject = null;
+      document.documentElement.style.backgroundColor = "";
+      document.body.style.backgroundColor = "";
+      const root = document.getElementById("root");
+      if (root) root.style.backgroundColor = "";
+      setCameraOn(false);
+      setMessage("CAMERA OFF — 3D TRAINING VIEW");
+    } catch {
+      setMessage("CAMERA COULD NOT STOP — CLOSE AND REOPEN THE MATCH");
+    }
+  }
+  return <main className={cameraOn && Capacitor.isNativePlatform() ? "app native-camera-live" : "app"}>
     <header>
       <div className="brand"><span className="mark">R</span><div><b>REALSTRIKE</b><small>AR COMBAT PROTOTYPE</small></div></div>
       <div className="status"><i /> BUILD 0.3 · LOCAL TEST</div>
@@ -393,7 +413,7 @@ export function Game() {
       </div>
       <div className="weapon-row">{(["PISTOL", "AR", "SNIPER"] as Weapon[]).map((w, i) => <button key={w} onClick={() => setWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {w}<small>{WEAPONS[w].damage} BODY / {WEAPONS[w].headshot} HEAD</small></button>)}</div>
       <div className="ammo-row"><span>{WEAPONS[weapon].label}</span><strong>{ammo} / {WEAPONS[weapon].capacity}</strong><button className="reload" onClick={reload}>RELOAD</button></div>
-      <div className="action-row"><button className="secondary" onClick={enableCamera}>{cameraOn ? "CAMERA ACTIVE" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
+      <div className="action-row"><button className="secondary" onClick={toggleCamera}>{cameraOn ? "TURN CAMERA OFF" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
       {hp <= 0 && <button className="restart" onClick={() => changeMode(mode)}>RESTART {mode === "survival" ? "SURVIVAL" : "BATTLE ROYALE"}</button>}
       <p className="notice">Both modes now have distinct target behaviour: Survival scales zombie/drone waves; Battle Royale pits you against rival training units with an alive count. These are local gameplay simulations, not connected online opponents yet. Shared AR tracking and network matchmaking remain to be built.</p>
     </section>
