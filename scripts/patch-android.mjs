@@ -9,7 +9,7 @@ if (!manifest.includes("android.permission.CAMERA")) {
     '    <uses-permission android:name="android.permission.CAMERA" />\n</manifest>'
   );
 }
-manifest = manifest.replace(/<activity\\b/, '<activity android:screenOrientation="landscape"');
+manifest = manifest.replace(/<activity\b/, '<activity android:screenOrientation="landscape"');
 manifest = manifest
   .replace(/android:icon="@mipmap\/ic_launcher"/g, 'android:icon="@drawable/ic_launcher"')
   .replace(/android:roundIcon="@mipmap\/ic_launcher_round"/g, 'android:roundIcon="@drawable/ic_launcher"');
