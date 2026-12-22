@@ -221,10 +221,10 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
     const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 80);
     cameraRef.current = camera;
     camera.position.set(0, 1.55, 6);
-    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "low-power" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
+    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "high-performance", stencil: false, depth: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(mount.current.clientWidth, mount.current.clientHeight);
-    camera.fov = aimMode ? 43 : 65;
+    camera.fov = 65;
     camera.updateProjectionMatrix();
     renderer.domElement.style.touchAction = "none";
     mount.current.appendChild(renderer.domElement);
@@ -287,15 +287,26 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
     };
     renderer.domElement.addEventListener("pointerdown", placeAim);
     let frame = 0;
-    const animate = () => {
+    let lastRender = 0;
+    const frameInterval = 1000 / 90;
+    const animate = (timestamp: number) => {
       frame = requestAnimationFrame(animate);
-      const now = performance.now() * 0.001;
-      ammoPickups.current.forEach((cache, index) => { if (cache.visible) { cache.rotation.y += 0.012; cache.position.y = 0.2 + Math.sin(now * 1.8 + index) * 0.035; } });
+      if (timestamp - lastRender < frameInterval) return;
+      const delta = Math.min((timestamp - (lastRender || timestamp - 16.67)) / 1000, 0.05);
+      lastRender = timestamp;
+      const now = timestamp * 0.001;
+      const desiredFov = aimMode ? (weapon === "SNIPER" ? 16 : 38) : 65;
+      const nextFov = THREE.MathUtils.damp(camera.fov, desiredFov, 13, delta);
+      if (Math.abs(camera.fov - nextFov) > 0.015) {
+        camera.fov = nextFov;
+        camera.updateProjectionMatrix();
+      }
+      ammoPickups.current.forEach((cache, index) => { if (cache.visible) { cache.rotation.y += 0.72 * delta; cache.position.y = 0.2 + Math.sin(now * 1.8 + index) * 0.035; } });
       targets.current.forEach((target, index) => {
         if (target.userData.dead) return;
         if (target.userData.kind === "DRONE") {
           target.position.y = 0.08 + Math.sin(now * 2.2 + index) * 0.09;
-          target.rotation.y += 0.006;
+          target.rotation.y += 0.36 * delta;
         } else {
           target.rotation.y = Math.sin(now * 0.55 + index * 1.7) * 0.08;
           const limbs = target.userData.limbs as THREE.Group[] | undefined;
@@ -306,7 +317,7 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
       });
       renderer.render(scene, camera);
     };
-    animate();
+    animate(0);
     const resize = () => {
       if (!mount.current) return;
       camera.aspect = mount.current.clientWidth / mount.current.clientHeight;
@@ -773,6 +784,7 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
         <div className="health"><small>PLAYER HEALTH</small><strong>{hp} HP</strong><div className="bar"><span style={{ width: hp + "%" }} /></div></div>
         <div className="score"><small>{mode === "survival" ? "WAVE " + wave : "RIVALS ELIMINATED"}</small><strong>{mode === "survival" ? String(wave).padStart(2, "0") : kills.toString().padStart(2, "0")}</strong>{mode === "battle" && <small className="points">ALIVE {targets.current.filter(t => !t.userData.dead).length + (hp > 0 ? 1 : 0)}</small>}<small className="points">SCORE {score.toString().padStart(5, "0")}</small></div>
       </div>
+      {aimMode && weapon === "SNIPER" && <div className="sniper-scope" aria-label="Sniper scope, approximately four-times virtual magnification"><div className="scope-reticle"><i /><b /><em /></div><span className="scope-magnification">4× OPTIC</span><span className="scope-range">RANGE VIEW</span></div>}
       <div className="crosshair" style={{ left: aimPoint.x + "%", top: aimPoint.y + "%" }}><span /><span /></div>
       {damageArrow && <div className="damage-arrow" style={{ left: damageArrow.left + "%", top: damageArrow.top + "%", transform: `translate(-50%,-50%) rotate(${damageArrow.angle}deg)` }} aria-label="Incoming damage direction"><span /></div>}
       <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "CAMERA ON" : "3D RANGE"} · {movementState} {movementSpeed.toFixed(1)} m/s</span></div>
