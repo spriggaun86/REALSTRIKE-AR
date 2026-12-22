@@ -285,7 +285,8 @@ export default function MultiplayerGate() {
   }
 
   async function recordKill() {
-    const { error } = await supabase.rpc("record_player_kill");
+    if (!room) return;
+    const { error } = await supabase.rpc("record_player_kill", { p_room_id: room.id });
     if (error) setNotice("KILL STAT COULD NOT SYNC: " + error.message);
     else void refreshLeaderboard();
   }
