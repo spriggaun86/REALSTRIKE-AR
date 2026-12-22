@@ -3,7 +3,7 @@ import { Game } from "./App";
 
 export default function Landing() {
   const [playing, setPlaying] = useState(false);
-  if (playing) return <><button className="back-to-site" onClick={() => setPlaying(false)}>← WEBSITE</button><Game /></>;
+  if (playing) return <><button className="back-to-site" onClick={() => setPlaying(false)}>← WEBSITE</button><Game autoCamera /></>;
 
   return <main className="site-shell">
     <nav className="site-nav">

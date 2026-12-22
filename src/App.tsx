@@ -22,6 +22,10 @@ function markTargetDead(target: Target) {
 
 
 export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, autoCamera = false, loadout = DEFAULT_LOADOUT, initialMode = "survival", modeLocked = false }: { loadout?: Weapon[]; onExit?: () => void; autoCamera?: boolean; onKill?: (kind: string) => void; playerCount?: number; channel?: RealtimeChannel | null; playerId?: string; initialMode?: Mode; modeLocked?: boolean } = {}) {
+  // Keep the mobile renderer within a conservative GPU/memory budget. The
+  // previous 90 FPS / 1.5x DPR target could exhaust low-end Android WebViews.
+  const lowPowerDevice = (navigator.hardwareConcurrency || 8) <= 4 || window.matchMedia("(max-width: 900px)").matches;
+  const enemyLimit = lowPowerDevice ? 8 : 20;
   const mount = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -59,8 +63,23 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const stepMotionRef = useRef({ lastStepAt: 0, previousAbove: false, speed: 0, lastUiUpdateAt: 0 });
   const remotePlayers = useRef(new Map<string, THREE.Group>());
   const [aimMode, setAimMode] = useState(false);
+  const [aimControlMode, setAimControlMode] = useState<"stick" | "tilt">("stick");
+  const aimControlModeRef = useRef<"stick" | "tilt">("stick");
+  aimControlModeRef.current = aimControlMode;
   const [zombiesReady, setZombiesReady] = useState(false);
-  useEffect(() => { void Promise.all([loadZombies(), loadDrone()]).then(() => setZombiesReady(true)); }, []);
+  useEffect(() => {
+    let active = true;
+    void Promise.all([loadZombies(), loadDrone()]).then(() => {
+      if (active) setZombiesReady(true);
+    }).catch(error => {
+      console.error("[realstrike] required match assets failed", error);
+      if (active) {
+        setZombiesReady(false);
+        setMessage("MATCH BLOCKED — REQUIRED ZOMBIE MODELS FAILED TO LOAD. RELOAD AFTER CHECKING YOUR CONNECTION.");
+      }
+    });
+    return () => { active = false; };
+  }, []);
   const aimModeRef = useRef(false);
   aimModeRef.current = aimMode;
   const magazines = useRef<Partial<Record<Weapon, number>>>({});
@@ -441,8 +460,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     muzzleFlash.position.set(0.22, -0.16, -0.68);
     camera.add(muzzleFlash);
     muzzleFlashRef.current = muzzleFlash;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance", stencil: false, depth: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    const renderer = new THREE.WebGLRenderer({ antialias: !lowPowerDevice, alpha: true, powerPreference: "high-performance", stencil: false, depth: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPowerDevice ? 1 : 1.25));
     renderer.setSize(mount.current.clientWidth, mount.current.clientHeight);
     camera.fov = 65;
     camera.updateProjectionMatrix();
@@ -464,7 +483,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     gridMaterials.forEach(m => { (m as THREE.Material & { transparent?: boolean; opacity?: number }).transparent = true; (m as THREE.Material & { opacity?: number }).opacity = 0.28; });
     scene.add(grid);
     floor.name = "range-floor"; grid.name = "range-grid";
-    spawnTargets(scene, mode === "survival" ? Math.min(5 + (playerCount - 1) * 2, 20) : 0);
+    spawnTargets(scene, mode === "survival" ? Math.min(5 + (playerCount - 1) * 2, enemyLimit) : 0);
     ammoPickups.current = [];
     const pickupMat = new THREE.MeshStandardMaterial({ color: 0xd9a83f, metalness: 0.55, roughness: 0.38, emissive: 0x5a3508, emissiveIntensity: 0.5 });
     const pickupDark = new THREE.MeshStandardMaterial({ color: 0x17232b, metalness: 0.25, roughness: 0.7 });
@@ -511,7 +530,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     renderer.domElement.addEventListener("pointerdown", placeAim);
     let frame = 0;
     let lastRender = 0;
-    const frameInterval = 1000 / 90;
+    const frameInterval = 1000 / (lowPowerDevice ? 30 : 45);
     const animate = (timestamp: number) => {
       frame = requestAnimationFrame(animate);
       if (timestamp - lastRender < frameInterval) return;
@@ -548,8 +567,16 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         heldWeapon.position.x = THREE.MathUtils.damp(heldWeapon.position.x, targetX, 14, delta);
         heldWeapon.position.y = THREE.MathUtils.damp(heldWeapon.position.y, targetY, 14, delta);
         heldWeapon.position.z = THREE.MathUtils.damp(heldWeapon.position.z, targetZ, 14, delta) + weaponRecoil.current;
-        heldWeapon.rotation.x = THREE.MathUtils.damp(heldWeapon.rotation.x, (aiming ? -0.025 : 0.02) + aim.current.y * 0.085, 14, delta) - weaponRecoil.current * 0.45;
-        heldWeapon.rotation.y = THREE.MathUtils.damp(heldWeapon.rotation.y, (aiming ? 0 : 0.02) + aim.current.x * 0.14, 14, delta);
+        // Match the first-person rig to the same camera ray used by hit detection.
+        // This keeps the hands and muzzle tracking the actual reticle across screen sizes
+        // and custom ARCore projection matrices instead of using arbitrary rotation scales.
+        const stickAimX = aimControlModeRef.current === "stick" ? aim.current.x : 0;
+        const stickAimY = aimControlModeRef.current === "stick" ? aim.current.y : 0;
+        const projection = camera.projectionMatrix.elements;
+        const aimYaw = -Math.atan(stickAimX / Math.max(Math.abs(projection[0]), 0.001));
+        const aimPitch = Math.atan(stickAimY / Math.max(Math.abs(projection[5]), 0.001));
+        heldWeapon.rotation.x = THREE.MathUtils.damp(heldWeapon.rotation.x, (aiming ? -0.025 : 0.02) + aimPitch, 18, delta) - weaponRecoil.current * 0.45;
+        heldWeapon.rotation.y = THREE.MathUtils.damp(heldWeapon.rotation.y, (aiming ? 0 : 0.02) + aimYaw, 18, delta);
         const armRig = heldWeapon.getObjectByName("player-arms") as THREE.Group | undefined;
         const bones = armRig?.userData.bones as Record<string, THREE.Bone | undefined> | undefined;
         const rest = armRig?.userData.restRotations as Record<string, THREE.Euler> | undefined;
@@ -557,12 +584,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           const blend = aimBlendRef.current;
           if (bones.rightUpperArm && rest.rightUpperArm) {
             bones.rightUpperArm.rotation.x = rest.rightUpperArm.x - blend * 0.24 - weaponRecoil.current * 0.5;
-            bones.rightUpperArm.rotation.y = rest.rightUpperArm.y + blend * 0.08 + aim.current.x * 0.07;
+            bones.rightUpperArm.rotation.y = rest.rightUpperArm.y + blend * 0.08;
             bones.rightUpperArm.rotation.z = rest.rightUpperArm.z - blend * 0.12;
           }
           if (bones.leftUpperArm && rest.leftUpperArm) {
             bones.leftUpperArm.rotation.x = rest.leftUpperArm.x - blend * 0.2 - weaponRecoil.current * 0.35;
-            bones.leftUpperArm.rotation.y = rest.leftUpperArm.y - blend * 0.06 + aim.current.x * 0.05;
+            bones.leftUpperArm.rotation.y = rest.leftUpperArm.y - blend * 0.06;
             bones.leftUpperArm.rotation.z = rest.leftUpperArm.z + blend * 0.14;
           }
           if (bones.rightWrist && rest.rightWrist) {
@@ -648,7 +675,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       targets.current = [];
       ammoPickups.current = [];
     };
-  }, [spawnTargets, playerCount]);
+  }, [spawnTargets, playerCount, lowPowerDevice, enemyLimit]);
 
   // Native ARCore supplies the real camera pose and projection. Three.js uses
   // those exact matrices so enemies stay anchored in the tracked room.
@@ -747,8 +774,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   }, [channel, playerId]);
 
   useEffect(() => {
-    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, 20) : 0);
-  }, [mode, wave, spawnTargets, playerCount, zombiesReady]);
+    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, enemyLimit) : 0);
+  }, [mode, wave, spawnTargets, playerCount, zombiesReady, enemyLimit]);
 
   useEffect(() => {
     if (reloadTimer.current !== null) {
@@ -1227,14 +1254,20 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const scale = Math.min(1, max / distance);
     const x = Math.max(-1, Math.min(1, dx / max * scale));
     const y = Math.max(-1, Math.min(1, dy / max * scale));
-    aim.current.set(x, -y);
-    setAimPoint({ x: 50 + x * 42, y: 50 + y * 42 });
+    if (aimControlModeRef.current === "stick") {
+      aim.current.set(x, -y);
+      setAimPoint({ x: 50 + x * 42, y: 50 + y * 42 });
+    }
     const knob = event.currentTarget.querySelector(".joystick-knob") as HTMLElement | null;
     if (knob) knob.style.transform = "translate(" + (dx * scale) + "px, " + (dy * scale) + "px)";
   };
   const joystickUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const knob = event.currentTarget.querySelector(".joystick-knob") as HTMLElement | null;
     if (knob) knob.style.transform = "translate(0, 0)";
+    if (aimControlModeRef.current === "stick") {
+      aim.current.set(0, 0);
+      setAimPoint({ x: 50, y: 50 });
+    }
   };
 
   function throwGrenade() {
@@ -1388,7 +1421,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       {hitNumber && <div key={hitNumber.key} className={hitNumber.headshot ? "damage-number headshot" : "damage-number"} style={{left: hitNumber.left + "%", top: hitNumber.top + "%"}}><strong>{hitNumber.damage}</strong><small>{hitNumber.headshot ? "HEADSHOT" : "DAMAGE"}</small></div>}
       {damageArrow && <div className="damage-arrow" style={{ left: damageArrow.left + "%", top: damageArrow.top + "%", transform: `translate(-50%,-50%) rotate(${damageArrow.angle}deg)` }} aria-label="Incoming damage direction"><span /></div>}
       <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "CAMERA ON" : "3D RANGE"} · {movementState} {movementSpeed.toFixed(1)} m/s</span></div>
-      <div className="touch-joystick" onPointerDown={joystickDown} onPointerMove={joystickMove} onPointerUp={joystickUp} onPointerCancel={joystickUp} aria-label="Aim control"><div className="joystick-arrows">⌖</div><div className="joystick-knob" /></div>
+      <button className="aim-control-toggle" style={{ position: "absolute", left: 14, bottom: 86, zIndex: 12, padding: "9px 12px", border: "1px solid rgba(120,190,220,.65)", borderRadius: 8, background: "rgba(7,16,24,.86)", color: "#e8f5ff", fontSize: 10, fontWeight: 800, letterSpacing: 1 }} onClick={() => { const next = aimControlMode === "stick" ? "tilt" : "stick"; setAimControlMode(next); aimControlModeRef.current = next; aim.current.set(0, 0); setAimPoint({ x: 50, y: 50 }); }}>AIM: {aimControlMode === "stick" ? "JOYSTICK" : "PHONE TILT"}</button>
+      <div className="touch-joystick" style={{ opacity: aimControlMode === "stick" ? 1 : 0.35, pointerEvents: aimControlMode === "stick" ? "auto" : "none" }} onPointerDown={joystickDown} onPointerMove={joystickMove} onPointerUp={joystickUp} onPointerCancel={joystickUp} aria-label="Aim control"><div className="joystick-arrows">⌖</div><div className="joystick-knob" /></div>
       <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onPointerDown={pullTrigger} onPointerUp={releaseTrigger} onPointerLeave={releaseTrigger} onPointerCancel={releaseTrigger} onContextMenu={e => e.preventDefault()} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>
       {grenadeThrowing && <div className="grenade-projectile" onAnimationEnd={detonateGrenade}><span /></div>}
       {explosion && <div className="grenade-blast" /> }
