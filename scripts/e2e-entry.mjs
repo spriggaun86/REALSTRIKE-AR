@@ -61,6 +61,10 @@ try {
     await page.getByRole("button", { name: /SOLO/ }).click();
     await page.getByRole("button", { name: /HAMMER ROCKET/ }).click(); // a 4th pick is ignored
     assert.equal(await page.locator(".rs-gun.on").count(), 3);
+    assert.deepEqual(
+      await page.locator(".rs-gun.on strong").allTextContents(),
+      ["VIPER PISTOL", "WARDEN ASSAULT RIFLE", "LONGBOW SNIPER"]
+    );
     await page.locator(".rs-gun img").nth(9).waitFor();
     assert.deepEqual(errors, []);
     await page.screenshot({ path: "shots/armory.png" });
