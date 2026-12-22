@@ -9,7 +9,7 @@ import { CameraPreview } from "@capacitor-community/camera-preview";
 import { NativeAR } from "./nativeAR";
 
 type Mode = "survival" | "battle";
-type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; nextAttackAt?: number; deathStartedAt?: number; deathDuration?: number; deathDirection?: number; groundY?: number; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
+type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; nextAttackAt?: number; deathStartedAt?: number; deathDuration?: number; hitUntil?: number; deathDirection?: number; groundY?: number; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
 type DamageArrow = { left: number; top: number; angle: number };
 
 function markTargetDead(target: Target) {
@@ -98,6 +98,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       if (target.userData.hp <= 0) {
         markTargetDead(target);
         if (targets.current.every(enemy => enemy.userData.dead)) setWave(value => value + 1);
+      } else if (target.userData.kind === "ZOMBIE") {
+        target.userData.hitUntil = performance.now() / 1000 + 0.38;
+        setZombieMotion(target, "hit");
       }
     };
     channel.on("broadcast", { event: "pve_hit" }, message => applyRemoteHit(message.payload as { targetIndex?: number; damage?: number; playerId?: string }));
@@ -405,7 +408,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       if (heldWeapon && !reloadingRef.current) {
         const aiming = aimModeRef.current;
         const movementBlend = THREE.MathUtils.clamp(movementSpeedRef.current / 2.4, 0, 1);
-        const sway = movementBlend * (aiming ? 0.22 : 1);
+        const sway = aiming ? 0 : movementBlend;
         const targetX = (aiming ? 0 : 0.02) + Math.sin(now * 4.4) * 0.009 * sway;
         const targetY = (aiming ? -0.18 : -0.22) + Math.abs(Math.sin(now * 8.5)) * 0.012 * sway;
         const targetZ = aiming ? -0.78 : -0.9;
@@ -465,7 +468,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         mixer?.update(delta);
         const motion = stepEnemyAI(target, camera.position, delta, now, index);
         if (target.userData.kind !== "DRONE") {
-          setZombieMotion(target, motion.motion);
+          const reactingToHit = (target.userData.hitUntil ?? 0) > now;
+          setZombieMotion(target, reactingToHit ? "hit" : motion.motion);
           const limbs = target.userData.limbs as THREE.Group[] | undefined;
           limbs?.forEach((limb, limbIndex) => {
             const running = motion.motion === "run";
@@ -989,6 +993,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       for (const other of targets.current) {
         if (other === target || other.userData.dead || other.position.distanceTo(target.position) > stats.blast) continue;
         other.userData.hp -= 80;
+        if (other.userData.hp > 0 && other.userData.kind === "ZOMBIE") {
+          other.userData.hitUntil = performance.now() / 1000 + 0.38;
+          setZombieMotion(other, "hit");
+        }
         if (channel && mode === "survival") void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex: targets.current.indexOf(other), damage: 80, playerId } });
         if (other.userData.hp <= 0) {
           markTargetDead(other);
@@ -1003,6 +1011,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const targetIndex = targets.current.indexOf(target);
     if (channel && mode === "survival" && targetIndex >= 0) void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex, damage, playerId } });
     target.userData.hp -= damage;
+    if (target.userData.hp > 0 && target.userData.kind === "ZOMBIE") {
+      target.userData.hitUntil = performance.now() / 1000 + 0.38;
+      setZombieMotion(target, "hit");
+    }
     if (target.userData.healthFill) {
       const ratio = Math.max(0,target.userData.hp / target.userData.maxHp);
       target.userData.healthFill.scale.x = ratio;
@@ -1083,6 +1095,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           const targetIndex = targets.current.indexOf(target);
           if (channel && mode === "survival" && targetIndex >= 0) void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex, damage: 80, playerId } });
           target.userData.hp -= 80;
+          if (target.userData.hp > 0 && target.userData.kind === "ZOMBIE") {
+            target.userData.hitUntil = performance.now() / 1000 + 0.38;
+            setZombieMotion(target, "hit");
+          }
           if (target.userData.healthFill) {
             const ratio = Math.max(0,target.userData.hp / target.userData.maxHp);
             target.userData.healthFill.scale.x = ratio;
