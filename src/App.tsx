@@ -66,6 +66,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const [aimControlMode, setAimControlMode] = useState<"stick" | "tilt">("stick");
   const aimControlModeRef = useRef<"stick" | "tilt">("stick");
   aimControlModeRef.current = aimControlMode;
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [zombiesReady, setZombiesReady] = useState(false);
   useEffect(() => {
     if (mode !== "survival") {
@@ -98,7 +99,6 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const [grenades, setGrenades] = useState(2);
   const [grenadeThrowing, setGrenadeThrowing] = useState(false);
   const [explosion, setExplosion] = useState(false);
-  const [mode, setMode] = useState<Mode>(initialMode);
   const [weapon, setWeapon] = useState<Weapon>(loadout[0]);
   const [cameraOn, setCameraOn] = useState(false);
   const [hp, setHp] = useState(100);
