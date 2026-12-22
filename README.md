@@ -25,6 +25,17 @@ npm run dev
 npm run build
 ```
 
+## Rebuild branch changes under validation
+
+The `rebuild/real-ar-gameplay-foundation` branch adds:
+- Frame-rate-independent zombie/drone pursuit toward the player instead of stationary targets.
+- Proximity-gated enemy attacks with per-enemy cooldowns rather than random damage anywhere in the arena.
+- Imported enemy model grounding/height normalization and animation blending when walk/attack clips are present.
+- Weapon aim-down-sights pose transitions and recoil.
+- Native camera preview first-frame verification plus transparent Android WebView compositing.
+
+These changes improve the current prototype; they do **not** make it a finished AR game.
+
 ## Honest implementation status
 
 This is a playable local target-range slice, not yet the full multiplayer AR game.
