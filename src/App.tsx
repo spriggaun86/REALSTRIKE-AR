@@ -245,7 +245,7 @@ export function Game({ onKill, playerCount = 1 }: { onKill?: (kind: string) => v
     const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
     gridMaterials.forEach(m => { (m as THREE.Material & { transparent?: boolean; opacity?: number }).transparent = true; (m as THREE.Material & { opacity?: number }).opacity = 0.28; });
     scene.add(grid);
-    spawnTargets(scene, Math.min(4 + wave + (playerCount - 1) * 2, 20));
+    spawnTargets(scene, Math.min(5 + (playerCount - 1) * 2, 20));
     ammoPickups.current = [];
     const pickupMat = new THREE.MeshStandardMaterial({ color: 0xd9a83f, metalness: 0.55, roughness: 0.38, emissive: 0x5a3508, emissiveIntensity: 0.5 });
     const pickupDark = new THREE.MeshStandardMaterial({ color: 0x17232b, metalness: 0.25, roughness: 0.7 });
@@ -348,7 +348,7 @@ export function Game({ onKill, playerCount = 1 }: { onKill?: (kind: string) => v
       targets.current = [];
       ammoPickups.current = [];
     };
-  }, [spawnTargets, aimMode, playerCount, wave]);
+  }, [spawnTargets, aimMode, playerCount]);
 
   useEffect(() => {
     if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, 20) : 5);
