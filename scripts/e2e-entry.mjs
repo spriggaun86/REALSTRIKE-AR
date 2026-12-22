@@ -132,9 +132,9 @@ try {
     // Exercise the browser camera path with Chromium's fake camera. Use DOM
     // clicks because the landscape HUD can compress the action row on CI.
     const cameraButton = page.locator(".match-controls .action-row .secondary");
-    await cameraButton.evaluate(el => (el as HTMLButtonElement).click());
+    await cameraButton.evaluate(el => el.click());
     await page.getByText(/CAMERA ACTIVE/).waitFor({ timeout: 8000 });
-    await cameraButton.evaluate(el => (el as HTMLButtonElement).click());
+    await cameraButton.evaluate(el => el.click());
     await page.getByText(/CAMERA OFF/).waitFor({ timeout: 5000 });
 
     await page.getByRole("button", { name: "Leave match" }).click();
