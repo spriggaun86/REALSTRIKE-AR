@@ -182,7 +182,7 @@ export default function MultiplayerGate() {
     else void refreshLeaderboard();
   }
 
-  if (launched && room) return <><Game onKill={() => void recordKill()} /><div style={{ position: "fixed", top: 8, right: 8, zIndex: 10000, padding: "7px 10px", borderRadius: 8, background: "#101c24ed", border: "1px solid #536572", color: "#c9f3e4", fontSize: 11 }}>ROOM {room.room_code} · {online} CONNECTED</div></>;
+  if (launched && room) return <><Game playerCount={room.max_players} onKill={() => void recordKill()} /><div style={{ position: "fixed", top: 8, right: 8, zIndex: 10000, padding: "7px 10px", borderRadius: 8, background: "#101c24ed", border: "1px solid #536572", color: "#c9f3e4", fontSize: 11 }}>ROOM {room.room_code} · {online} CONNECTED</div></>;
   if (room) return <main style={shell}><section style={panel}>
     <div style={{ color: "#e34a52", fontWeight: 900, letterSpacing: 3 }}>REALSTRIKE AR</div>
     <h1 style={{ marginBottom: 5 }}>ONLINE LOBBY</h1>
