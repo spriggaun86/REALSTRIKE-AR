@@ -88,11 +88,11 @@ public class MainActivity extends BridgeActivity {
 // underneath the transparent Capacitor WebView; Three.js consumes its matrices.
 const rootGradlePath = "android/build.gradle";
 let rootGradle = await readFile(rootGradlePath, "utf8");
-rootGradle = rootGradle.replace(/com\\.android\\.tools\\.build:gradle:[^'"]+/g, "com.android.tools.build:gradle:8.13.0");
+rootGradle = rootGradle.replace(/com\.android\.tools\.build:gradle:[^'"]+/g, "com.android.tools.build:gradle:8.13.0");
 if (!rootGradle.includes("kotlin-gradle-plugin:2.1.0")) {
   rootGradle = rootGradle.replace(
-    /dependencies \\{/,
-    "dependencies {\\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.0'"
+    /dependencies \{/,
+    "dependencies {\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.0'"
   );
 }
 await writeFile(rootGradlePath, rootGradle);
@@ -102,34 +102,34 @@ let appGradle = await readFile(appGradlePath, "utf8");
 if (!appGradle.includes("apply plugin: 'kotlin-android'")) {
   appGradle = appGradle.replace(
     "apply plugin: 'com.android.application'",
-    "apply plugin: 'com.android.application'\\napply plugin: 'kotlin-android'"
+    "apply plugin: 'com.android.application'\napply plugin: 'kotlin-android'"
   );
 }
 if (!appGradle.includes("sourceCompatibility JavaVersion.VERSION_21")) {
   appGradle = appGradle.replace(
     "android {",
-    "android {\\n    compileOptions {\\n        sourceCompatibility JavaVersion.VERSION_21\\n        targetCompatibility JavaVersion.VERSION_21\\n    }\\n    kotlinOptions { jvmTarget = '21' }"
+    "android {\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_21\n        targetCompatibility JavaVersion.VERSION_21\n    }\n    kotlinOptions { jvmTarget = '21' }"
   );
 }
 if (!appGradle.includes("io.github.sceneview:arsceneview:2.3.0")) {
   appGradle = appGradle.replace(
     "dependencies {",
-    "dependencies {\\n    implementation 'io.github.sceneview:arsceneview:2.3.0'"
+    "dependencies {\n    implementation 'io.github.sceneview:arsceneview:2.3.0'"
   );
 }
 await writeFile(appGradlePath, appGradle);
 
 const wrapperPath = "android/gradle/wrapper/gradle-wrapper.properties";
 let wrapper = await readFile(wrapperPath, "utf8");
-wrapper = wrapper.replace(/distributionUrl=.*\\n/, "distributionUrl=https\\\\://services.gradle.org/distributions/gradle-8.14.3-all.zip\\n");
+wrapper = wrapper.replace(/distributionUrl=.*\n/, "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14.3-all.zip\n");
 await writeFile(wrapperPath, wrapper);
 
 const variablesPath = "android/variables.gradle";
 let variables = await readFile(variablesPath, "utf8");
 variables = variables
-  .replace(/minSdkVersion = \\d+/, "minSdkVersion = 24")
-  .replace(/compileSdkVersion = \\d+/, "compileSdkVersion = 36")
-  .replace(/targetSdkVersion = \\d+/, "targetSdkVersion = 36");
+  .replace(/minSdkVersion = \d+/, "minSdkVersion = 24")
+  .replace(/compileSdkVersion = \d+/, "compileSdkVersion = 36")
+  .replace(/targetSdkVersion = \d+/, "targetSdkVersion = 36");
 await writeFile(variablesPath, variables);
 
 const pluginSource = "native/android/RealStrikeARPlugin.kt";
