@@ -161,9 +161,18 @@ export function setZombieMotion(group: THREE.Group, motion: ZombieMotion) {
   if (!actions) return;
   const next = actions[motion] ?? (motion === "death" ? null : actions.idle ?? actions.walk ?? actions.attack);
   const current = group.userData.activeEnemyAction as THREE.AnimationAction | null | undefined;
-  if (!next || next === current) return;
+  if (!next) return;
+  // Some supplied zombie rigs have no authored run clip. In that case the
+  // walk clip is reused at a faster playback rate instead of foot-sliding.
+  const playbackRate = motion === "run" ? 1.38 : 1;
+  if (next === current) {
+    next.timeScale = playbackRate;
+    group.userData.enemyMotion = motion;
+    return;
+  }
   current?.fadeOut(0.12);
   next.reset();
+  next.timeScale = playbackRate;
   if (motion === "death" || motion === "attack") {
     next.setLoop(THREE.LoopOnce, 1);
     next.clampWhenFinished = true;
