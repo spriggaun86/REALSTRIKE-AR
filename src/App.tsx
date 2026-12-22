@@ -340,6 +340,10 @@ export function Game() {
   }, [mode, wave, spawnTargets]);
 
   useEffect(() => {
+    if (reloadTimer.current !== null) {
+      window.clearTimeout(reloadTimer.current);
+      reloadTimer.current = null;
+    }
     setAmmo(WEAPONS[weapon].capacity);
     setReloading(false);
   }, [weapon]);
