@@ -319,7 +319,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const rival = mode === "battle";
       const kind = rival ? "RIVAL" : drone ? "DRONE" : "ZOMBIE";
       const maxHp = drone ? 120 : rival ? 110 : 100;
-      g.userData = { targetId: `${wave}:${i}`, hp: maxHp, maxHp, dead: false, kind, nextAttackAt: 0, deathDirection: i % 2 === 0 ? -1 : 1 };
+      g.userData = { targetId: `${wave}:${i}`, hp: maxHp, maxHp, dead: false, kind, nextAttackAt: performance.now() / 1000 + 5, deathDirection: i % 2 === 0 ? -1 : 1 };
 
       if (drone) {
         if (!addDrone(g)) {
@@ -901,14 +901,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           if (target.userData.dead) return false;
           const distance = Math.hypot(camera.position.x - target.position.x, camera.position.z - target.position.z);
           const crowdRing = Math.floor(targets.current.indexOf(target) / 8);
-          const range = target.userData.kind === "DRONE" ? 2.85 : 2.05 + crowdRing * 0.72;
+          const range = target.userData.kind === "DRONE" ? 5.45 + crowdRing * 0.85 : 4.85 + crowdRing * 0.85;
           return distance <= range && (target.userData.nextAttackAt ?? 0) <= now;
         })
         .sort((a, b) => a.position.distanceTo(camera.position) - b.position.distanceTo(camera.position));
       const attacker = attackers[0];
       if (!attacker) return;
 
-      attacker.userData.nextAttackAt = now + (attacker.userData.kind === "DRONE" ? 1.2 : 1.45);
+      attacker.userData.nextAttackAt = now + (attacker.userData.kind === "DRONE" ? 2.2 : 2.0);
       if (attacker.userData.kind === "ZOMBIE") {
         const punchDuration = Number(attacker.userData.attackDuration) || 0.65;
         attacker.userData.attackAnimationUntil = now + Math.min(0.9, Math.max(0.35, punchDuration));
@@ -918,7 +918,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         attacker.userData.attackAnimationUntil = now + Math.min(0.95, Math.max(0.4, strikeDuration));
         setDroneMotion(attacker, "attack");
       }
-      playerHitCooldown.current = now + 0.82;
+      playerHitCooldown.current = now + 1.05;
       const worldPos = attacker.position.clone();
       worldPos.y += attacker.userData.kind === "DRONE" ? 1.2 : 1.4;
       const projected = worldPos.project(camera);
