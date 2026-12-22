@@ -1068,6 +1068,11 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
 
   weaponRef.current = weapon;
   useEffect(() => {
+    if (!autoCamera) return;
+    const timer = window.setTimeout(() => { void enableCamera(); }, 350);
+    return () => window.clearTimeout(timer);
+  }, [autoCamera]);
+  useEffect(() => {
     for (const name of ["range-floor", "range-grid"]) {
       const object = sceneRef.current?.getObjectByName(name);
       if (object) object.visible = !cameraOn;
@@ -1441,7 +1446,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "CAMERA ON" : "3D RANGE"} · {movementState} {movementSpeed.toFixed(1)} m/s</span></div>
       <button className="aim-control-toggle" style={{ position: "absolute", left: 14, bottom: 86, zIndex: 12, padding: "9px 12px", border: "1px solid rgba(120,190,220,.65)", borderRadius: 8, background: "rgba(7,16,24,.86)", color: "#e8f5ff", fontSize: 10, fontWeight: 800, letterSpacing: 1 }} onClick={() => { const next = aimControlMode === "stick" ? "tilt" : "stick"; setAimControlMode(next); aimControlModeRef.current = next; aim.current.set(0, 0); setAimPoint({ x: 50, y: 50 }); }}>AIM: {aimControlMode === "stick" ? "JOYSTICK" : "PHONE TILT"}</button>
       <div className="touch-joystick" style={{ opacity: aimControlMode === "stick" ? 1 : 0.35, pointerEvents: aimControlMode === "stick" ? "auto" : "none" }} onPointerDown={joystickDown} onPointerMove={joystickMove} onPointerUp={joystickUp} onPointerCancel={joystickUp} aria-label="Aim control"><div className="joystick-arrows">⌖</div><div className="joystick-knob" /></div>
-      <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onPointerDown={pullTrigger} onPointerUp={releaseTrigger} onPointerLeave={releaseTrigger} onPointerCancel={releaseTrigger} onContextMenu={e => e.preventDefault()} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>
+      <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className="touch-btn camera" onClick={toggleCamera}><span className="camera-glyph">◉</span><small>{cameraOn ? "CAM OFF" : "CAMERA"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onPointerDown={pullTrigger} onPointerUp={releaseTrigger} onPointerLeave={releaseTrigger} onPointerCancel={releaseTrigger} onContextMenu={e => e.preventDefault()} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>
       {grenadeThrowing && <div className="grenade-projectile" onAnimationEnd={detonateGrenade}><span /></div>}
       {explosion && <div className="grenade-blast" /> }
     </section>
