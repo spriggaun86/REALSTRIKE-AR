@@ -97,8 +97,14 @@ try {
 
     await page.getByRole("button", { name: /WARDEN ASSAULT RIFLE/ }).click();
     assert.match(await ammo.textContent(), /\d+ \/ \d+/);
+    const rifleAmmoBefore = await ammo.textContent();
+    await page.locator(".touch-btn.shoot").click();
+    await page.waitForTimeout(250);
+    assert.notEqual(await ammo.textContent(), rifleAmmoBefore, "rifle firing consumes ammunition");
     await page.getByRole("button", { name: "RELOAD" }).click();
-    await page.waitForTimeout(300);
+    await page.getByRole("button", { name: "RELOADING..." }).waitFor();
+    await page.waitForTimeout(2100);
+    assert.match(await ammo.textContent(), /30 \/ 30/);
 
     await page.waitForTimeout(2500);
     await page.screenshot({ path: "shots/match.png" });
