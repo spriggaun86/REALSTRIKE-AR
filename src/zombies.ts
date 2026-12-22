@@ -2,16 +2,31 @@ import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 
-// KayKit Skeletons (CC0), see public/models/LICENSE-KayKit.txt
+// Primary infected character: CC0 "Infected Runner, Jointed" from 3DAssets.dev.
+// Its three GLTF clips are used for idle/locomotion reactions. If the CDN is
+// unavailable, the local KayKit skeletons remain a fallback, not the preferred zombie.
+const INFECTED_RUNNER_URL = "https://cdn.3dassets.dev/assets/32707/v1/model.glb";
 const FILES = ["Skeleton_Minion", "Skeleton_Warrior", "Skeleton_Rogue", "Skeleton_Mage"];
 const loaded: GLTF[] = [];
+let infectedRunner: GLTF | null = null;
 let loading: Promise<void> | null = null;
 
 export function loadZombies() {
   const loader = new GLTFLoader();
-  return (loading ??= Promise.all(FILES.map(name => loader.loadAsync(`./models/${name}.glb`)))
-    .then(models => { loaded.push(...models); })
-    .catch(error => { loading = null; console.error("[realstrike] enemy models failed to load", error); }));
+  return (loading ??= loader.loadAsync(INFECTED_RUNNER_URL)
+    .then(model => {
+      infectedRunner = model;
+      loaded.push(model);
+    })
+    .catch(async remoteError => {
+      console.warn("[realstrike] remote infected model unavailable; using local fallback", remoteError);
+      const models = await Promise.all(FILES.map(name => loader.loadAsync(`./models/${name}.glb`)));
+      loaded.push(...models);
+    })
+    .catch(error => {
+      loading = null;
+      console.error("[realstrike] enemy models failed to load", error);
+    }));
 }
 
 /** Adds an animated enemy with simple invisible hit boxes. Returns false until the models are ready. */
@@ -26,6 +41,7 @@ export function addZombie(group: THREE.Group, index: number): boolean {
   // skeletons offset from their root, making them look compressed or half-buried.
   const modelScale = 2.05 / Math.max(sourceSize.y, 0.001);
   model.scale.setScalar(modelScale);
+  if (gltf === infectedRunner) model.rotation.y = Math.PI;
   model.position.set(
     -sourceCenter.x * modelScale,
     -sourceBounds.min.y * modelScale,
@@ -52,8 +68,8 @@ export function addZombie(group: THREE.Group, index: number): boolean {
 
   const mixer = new THREE.AnimationMixer(model);
   const idleClip = gltf.animations.find(animation => /idle|stand/i.test(animation.name));
-  const walkClip = gltf.animations.find(animation => /walk|run|move/i.test(animation.name));
-  const attackClip = gltf.animations.find(animation => /attack|bite|slash|combat/i.test(animation.name));
+  const walkClip = gltf.animations.find(animation => /walk|run|move|shamble|arm.?swing/i.test(animation.name));
+  const attackClip = gltf.animations.find(animation => /attack|bite|slash|combat|head.?turn/i.test(animation.name));
   const idleAction = idleClip ? mixer.clipAction(idleClip) : null;
   const walkAction = walkClip ? mixer.clipAction(walkClip) : null;
   const attackAction = attackClip ? mixer.clipAction(attackClip) : null;
