@@ -150,3 +150,5 @@
  .match-label{top:60px;left:10px}
  .match-arena .bottom-hud{bottom:132px;width:70vw}
 }
+
+.download-disabled{display:inline-flex;align-items:center;text-decoration:none;cursor:pointer}
