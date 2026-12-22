@@ -36,6 +36,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const reloadTimer = useRef<number | null>(null);
   const weaponView = useRef<THREE.Group | null>(null);
   const weaponRecoil = useRef(0);
+  const muzzleFlashRef = useRef<THREE.PointLight | null>(null);
   const aimBlendRef = useRef(0);
   const raycaster = useRef(new THREE.Raycaster());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -296,6 +297,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 80);
     cameraRef.current = camera;
     camera.position.set(0, 1.55, 6);
+    const muzzleFlash = new THREE.PointLight(0xffa34a, 0, 2.4, 2);
+    muzzleFlash.position.set(0.22, -0.16, -0.68);
+    camera.add(muzzleFlash);
+    muzzleFlashRef.current = muzzleFlash;
     const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "high-performance", stencil: false, depth: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(mount.current.clientWidth, mount.current.clientHeight);
@@ -486,6 +491,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       });
       sceneRef.current = null;
       cameraRef.current = null;
+      muzzleFlashRef.current = null;
       targets.current = [];
       ammoPickups.current = [];
     };
@@ -907,6 +913,11 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (ammo <= 0) { setMessage(reserveAmmo > 0 ? "MAGAZINE EMPTY — RELOAD" : "NO AMMUNITION — FIND AN AMMO CACHE"); return; }
     setAmmo(a => Math.max(0, a - 1));
     shotSound(weapon);
+    const flash = muzzleFlashRef.current;
+    if (flash) {
+      flash.intensity = 5.5;
+      window.setTimeout(() => { if (muzzleFlashRef.current === flash) flash.intensity = 0; }, 48);
+    }
     navigator.vibrate?.(25);
     const scene = sceneRef.current;
     if (!scene) return;
@@ -915,6 +926,31 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     raycaster.current.setFromCamera(aim.current, camera);
     const live = targets.current.filter(t => !t.userData.dead);
     const hits = raycaster.current.intersectObjects(live, true);
+    const tracerStart = new THREE.Vector3();
+    if (weaponView.current) weaponView.current.getWorldPosition(tracerStart);
+    else camera.getWorldPosition(tracerStart);
+    const tracerEnd = hits[0]?.point.clone() ?? camera.position.clone().addScaledVector(raycaster.current.ray.direction, 22);
+    const tracerGeometry = new THREE.BufferGeometry().setFromPoints([tracerStart, tracerEnd]);
+    const tracerMaterial = new THREE.LineBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.88 });
+    const tracer = new THREE.Line(tracerGeometry, tracerMaterial);
+    scene.add(tracer);
+    window.setTimeout(() => {
+      scene.remove(tracer);
+      tracerGeometry.dispose();
+      tracerMaterial.dispose();
+    }, 72);
+    if (hits[0]) {
+      const impactGeometry = new THREE.SphereGeometry(0.055, 7, 6);
+      const impactMaterial = new THREE.MeshBasicMaterial({ color: 0xffa94f });
+      const impact = new THREE.Mesh(impactGeometry, impactMaterial);
+      impact.position.copy(hits[0].point);
+      scene.add(impact);
+      window.setTimeout(() => {
+        scene.remove(impact);
+        impactGeometry.dispose();
+        impactMaterial.dispose();
+      }, 115);
+    }
     if (!hits.length) { setMessage("SHOT MISSED — ADJUST YOUR AIM"); return; }
     const target = (hits[0].object.userData.target || hits[0].object.parent) as Target;
     if (!target || target.userData.dead) return;
@@ -1118,6 +1154,16 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       if (deviceOrientationHandler.current) {
         window.removeEventListener("deviceorientation", deviceOrientationHandler.current, true);
         deviceOrientationHandler.current = null;
+      }
+      const stoppedCamera = cameraRef.current;
+      if (stoppedCamera) {
+        stoppedCamera.matrixAutoUpdate = true;
+        stoppedCamera.position.set(0, 1.55, 6);
+        stoppedCamera.rotation.set(0, 0, 0);
+        stoppedCamera.fov = 65;
+        stoppedCamera.updateProjectionMatrix();
+        stoppedCamera.updateMatrixWorld(true);
+        delete stoppedCamera.userData.arProjection;
       }
       stream.current?.getTracks().forEach(track => track.stop());
       stream.current = null;
