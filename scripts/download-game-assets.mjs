@@ -2,18 +2,18 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 const assets = [
-  ["public/models/zombies/zombie-male.glb", "https://models.codelove.in/library/q-animated-characters/zombie-male.glb"],
-  ["public/models/zombies/zombie-female.glb", "https://models.codelove.in/library/q-animated-characters/zombie-female.glb"],
+  ["public/models/zombies/zombie-male.glb", "https://models.codelove.in/library/q-animated-characters/zombie-male.glb", 1024],
+  ["public/models/zombies/zombie-female.glb", "https://models.codelove.in/library/q-animated-characters/zombie-female.glb", 1024],
   // Higher-detail, CC0 first-person weapon models. All are +Y up and muzzle +Z.
-  ["public/models/guns/pistol.glb", "https://cdn.3dassets.dev/assets/33296/v1/model.glb"],
-  ["public/models/guns/machinegun.glb", "https://cdn.3dassets.dev/assets/33318/v1/model.glb"],
+  ["public/models/guns/pistol.glb", "https://cdn.3dassets.dev/assets/33296/v1/model.glb", 600000],
+  ["public/models/guns/machinegun.glb", "https://cdn.3dassets.dev/assets/33318/v1/model.glb", 1000000],
   ["public/models/guns/sniper.glb", "https://cdn.3dassets.dev/assets/33335/v1/model.glb"]
 ];
 
-async function isValid(path) {
+async function isValid(path, minimumSize) {
   try {
     const info = await stat(path);
-    if (info.size < 1024) return false;
+    if (info.size < minimumSize) return false;
     const bytes = await readFile(path);
     return bytes.subarray(0, 4).toString("ascii") === "glTF";
   } catch {
@@ -21,9 +21,9 @@ async function isValid(path) {
   }
 }
 
-for (const [path, url] of assets) {
+for (const [path, url, minimumSize] of assets) {
   await mkdir(dirname(path), { recursive: true });
-  if (await isValid(path)) {
+  if (await isValid(path, minimumSize)) {
     console.log(`[assets] cached ${path}`);
     continue;
   }
