@@ -39,7 +39,7 @@ export function stepEnemyAI(
   const attackRange = ringRadius + 0.3;
   // Play a punch only during the short window opened by the combat cooldown.
   // Staying inside melee range must not make the zombie loop its attack forever.
-  const attacking = !isDrone && playerDistance <= attackRange &&
+  const attacking = playerDistance <= attackRange &&
     (enemy.userData.attackAnimationUntil ?? 0) > elapsedSeconds;
   const motion: EnemyStep["motion"] = attacking ? "attack" :
     moving ? (slotDistance > 4.8 ? "run" : "walk") : "idle";
@@ -53,11 +53,12 @@ export function stepEnemyAI(
 
   // Turn the enemy's forward axis toward the real camera/player position.
   enemy.rotation.y = Math.atan2(dxToPlayer, dzToPlayer) + Math.PI;
-  enemy.rotation.x = THREE.MathUtils.damp(enemy.rotation.x, attacking ? 0.16 : 0, 8, deltaSeconds);
+  enemy.rotation.x = THREE.MathUtils.damp(enemy.rotation.x, attacking ? (isDrone ? -0.22 : 0.16) : 0, 8, deltaSeconds);
+  enemy.rotation.z = THREE.MathUtils.damp(enemy.rotation.z, isDrone && attacking ? Math.sin(elapsedSeconds * 38 + index) * 0.07 : 0, 10, deltaSeconds);
 
   const groundY = typeof enemy.userData.groundY === "number" ? enemy.userData.groundY : 0;
   if (isDrone) {
-    enemy.position.y = groundY + 0.08 + Math.sin(elapsedSeconds * 2.5 + index) * 0.09;
+    enemy.position.y = groundY + 0.08 + Math.sin(elapsedSeconds * 2.5 + index) * 0.09 - (attacking ? 0.12 : 0);
   } else {
     const gait = motion === "run" ? 12 : moving ? 8.5 : 3.2;
     const bob = moving ? 0.045 : 0.012;
