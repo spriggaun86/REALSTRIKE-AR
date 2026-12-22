@@ -5,7 +5,7 @@ import { stepEnemyAI } from "./enemyAI";
 import { DEFAULT_LOADOUT, getWeaponStats, loadArms, loadGun, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
-import { CameraPreview } from "@capacitor-community/camera-preview";
+import { NativeAR } from "./nativeAR";
 
 type Mode = "survival" | "battle";
 type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; nextAttackAt?: number; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
@@ -17,6 +17,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const nativeCameraActive = useRef(false);
+  const arGroundPosition = useRef<THREE.Vector3 | null>(null);
+  const arGroundLocked = useRef(false);
+  const arSpawned = useRef(false);
+  const targetCountRef = useRef(0);
+  const spawnTargetsRef = useRef<((scene: THREE.Scene, count: number) => void) | null>(null);
+  const nativeFrameListener = useRef<{ remove: () => Promise<void> } | null>(null);
   const targets = useRef<Target[]>([]);
   const ammoPickups = useRef<THREE.Group[]>([]);
   const [reserveAmmo, setReserveAmmo] = useState(120);
@@ -111,6 +117,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       });
     });
     targets.current = [];
+    targetCountRef.current = count;
 
     const mat = (color: number, roughness = 0.82, metalness = 0) =>
       new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -247,11 +254,29 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           o.userData.hitZone = "body";
         }
       });
-      g.position.set((i - (count - 1) / 2) * 1.75, 0, -1.2 - (i % 2) * 1.6);
+      if (nativeCameraActive.current && cameraRef.current) {
+        const camera = cameraRef.current;
+        const base = arGroundPosition.current ?? new THREE.Vector3(camera.position.x, camera.position.y - 1.45, camera.position.z);
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        forward.y = 0;
+        if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
+        forward.normalize();
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+        right.y = 0;
+        right.normalize();
+        const distance = 4.2 + (i % 3) * 1.35;
+        const lateral = ((i % 3) - 1) * 1.65 + Math.floor(i / 3) * 0.35;
+        g.position.copy(base).addScaledVector(forward, distance).addScaledVector(right, lateral);
+        g.userData.groundY = base.y;
+      } else {
+        g.position.set((i - (count - 1) / 2) * 1.75, 0, -1.2 - (i % 2) * 1.6);
+        g.userData.groundY = 0;
+      }
       scene.add(g);
       targets.current.push(g);
     }
   }, [mode]);
+  spawnTargetsRef.current = spawnTargets;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   useEffect(() => {
@@ -338,6 +363,22 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       lastRender = timestamp;
       const now = timestamp * 0.001;
       const desiredFov = aimModeRef.current ? (getWeaponStats(weaponRef.current).scope ? 16 : 38) : 65;
+      if (nativeCameraActive.current) {
+        const baseProjection = camera.userData.arProjection as THREE.Matrix4 | undefined;
+        if (baseProjection) {
+          camera.projectionMatrix.copy(baseProjection);
+          const zoom = aimModeRef.current ? (getWeaponStats(weaponRef.current).scope ? 2.35 : 1.22) : 1;
+          camera.projectionMatrix.elements[0] *= zoom;
+          camera.projectionMatrix.elements[5] *= zoom;
+          camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+        }
+      } else {
+        const nextFov = THREE.MathUtils.damp(camera.fov, desiredFov, 13, delta);
+        if (Math.abs(camera.fov - nextFov) > 0.015) {
+          camera.fov = nextFov;
+          camera.updateProjectionMatrix();
+        }
+      }
       weaponRecoil.current = Math.max(0, weaponRecoil.current - delta * 0.95);
       const heldWeapon = weaponView.current;
       if (heldWeapon && !reloadingRef.current) {
@@ -367,11 +408,6 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           if (bones.leftWrist && rest.leftWrist) bones.leftWrist.rotation.x = rest.leftWrist.x - weaponRecoil.current * 0.45;
         }
       }
-      const nextFov = THREE.MathUtils.damp(camera.fov, desiredFov, 13, delta);
-      if (Math.abs(camera.fov - nextFov) > 0.015) {
-        camera.fov = nextFov;
-        camera.updateProjectionMatrix();
-      }
       ammoPickups.current.forEach((cache, index) => { if (cache.visible) { cache.rotation.y += 0.72 * delta; cache.position.y = 0.2 + Math.sin(now * 1.8 + index) * 0.035; } });
       remotePlayers.current.forEach(avatar => {
         avatar.position.x = THREE.MathUtils.damp(avatar.position.x, avatar.userData.targetX ?? 0, 7, delta);
@@ -396,8 +432,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     animate(0);
     const resize = () => {
       if (!mount.current) return;
-      camera.aspect = mount.current.clientWidth / mount.current.clientHeight;
-      camera.updateProjectionMatrix();
+      if (!nativeCameraActive.current) {
+        camera.aspect = mount.current.clientWidth / mount.current.clientHeight;
+        camera.updateProjectionMatrix();
+      }
       renderer.setSize(mount.current.clientWidth, mount.current.clientHeight);
     };
     window.addEventListener("resize", resize);
@@ -625,7 +663,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   useEffect(() => () => {
     stream.current?.getTracks().forEach(track => track.stop());
     if (nativeCameraActive.current) {
-      void CameraPreview.stop().catch(() => undefined);
+      void NativeAR.stopSession().catch(() => undefined);
       nativeCameraActive.current = false;
     }
     document.documentElement.style.backgroundColor = "";
@@ -636,30 +674,18 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
 
   async function enableCamera() {
     try {
-      if (Capacitor.isNativePlatform()) {
-        await CameraPreview.start({
-          position: "rear",
-          width: Math.max(1, Math.round(window.innerWidth)),
-          height: Math.max(1, Math.round(window.innerHeight)),
-          x: 0,
-          y: 0,
-          enableOpacity: true,
-          enableZoom: true,
-          toBack: true,
-          lockAndroidOrientation: true,
-          disableAudio: true
-        });
+      if (Capacitor.getPlatform() === "android") {
+        const capability = await NativeAR.isSupported();
+        if (!capability.supported) throw new Error("this phone does not support ARCore world tracking");
+        arGroundPosition.current = null;
+        arGroundLocked.current = false;
+        arSpawned.current = false;
         nativeCameraActive.current = true;
-        const previewState = await CameraPreview.isCameraStarted();
-        if (!previewState.value) {
-          await CameraPreview.stop();
-          nativeCameraActive.current = false;
-          throw new Error("camera preview did not deliver its first frame");
-        }
         document.documentElement.style.backgroundColor = "transparent";
         document.body.style.backgroundColor = "transparent";
         const root = document.getElementById("root");
         if (root) root.style.backgroundColor = "transparent";
+        await NativeAR.startSession();
       } else {
         if (!navigator.mediaDevices?.getUserMedia) {
           setMessage("CAMERA NEEDS HTTPS AND A SUPPORTED BROWSER");
@@ -677,8 +703,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       setCameraOn(true);
       setMessage("CAMERA ACTIVE — STAY IN A CLEAR, PRIVATE PLAY AREA");
     } catch (error) {
+      if (nativeCameraActive.current) {
+        nativeCameraActive.current = false;
+        try { await NativeAR.stopSession(); } catch {}
+      }
       const detail = error instanceof Error ? error.message : "permission denied or camera unavailable";
-      setMessage("CAMERA FAILED — " + detail.slice(0, 54).toUpperCase());
+      setMessage("AR FAILED — " + detail.slice(0, 58).toUpperCase());
     }
   }
 
@@ -908,8 +938,21 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (!cameraOn) return enableCamera();
     try {
       if (nativeCameraActive.current) {
-        await CameraPreview.stop();
+        await NativeAR.stopSession();
         nativeCameraActive.current = false;
+        arGroundPosition.current = null;
+        arGroundLocked.current = false;
+        arSpawned.current = false;
+        const camera = cameraRef.current;
+        if (camera) {
+          camera.matrixAutoUpdate = true;
+          camera.position.set(0, 1.55, 6);
+          camera.rotation.set(0, 0, 0);
+          camera.fov = 65;
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld(true);
+          delete camera.userData.arProjection;
+        }
       }
       stream.current?.getTracks().forEach(track => track.stop());
       stream.current = null;
