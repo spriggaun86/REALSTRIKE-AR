@@ -10,15 +10,6 @@ const ZOMBIE_ASSET = "./models/zombies/";
 const loaded: GLTF[] = [];
 let loading: Promise<void> | null = null;
 
-async function loadClip(loader: GLTFLoader, file: string, name: string) {
-  const gltf = await loader.loadAsync(ZOMBIE_ASSET + file);
-  const clip = gltf.animations[0];
-  if (!clip) throw new Error(`Missing ${name} animation in ${file}`);
-  const copy = clip.clone();
-  copy.name = name;
-  return copy;
-}
-
 export function loadZombies() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   // The zombie GLBs already contain authored Idle, Walk, Punch, ReceiveHit
