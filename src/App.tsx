@@ -1424,7 +1424,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       setMessage("CAMERA COULD NOT STOP — CLOSE AND REOPEN THE MATCH");
     }
   }
-  return <main className={cameraOn && Capacitor.isNativePlatform() ? "app match-app native-camera-live" : "app match-app"}>
+  return <main data-survival-assets={zombiesReady ? "ready" : "loading"} className={cameraOn && Capacitor.isNativePlatform() ? "app match-app native-camera-live" : "app match-app"}>
     <header className="match-header">
       <div className="brand"><span className="mark">R</span><div><b>REALSTRIKE</b><small>TACTICAL OPERATIONS</small></div></div>
       <div className="match-top-right">{onExit && <button className="match-menu" aria-label="Leave match" onClick={onExit}>✕</button>}</div>
