@@ -75,8 +75,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     }
     let active = true;
     setZombiesReady(false);
+    setMessage("LOADING SURVIVAL ASSETS — PREPARING THE WAVE");
     void Promise.all([loadZombies(), loadDrone()]).then(() => {
-      if (active) setZombiesReady(true);
+      if (active) {
+        setZombiesReady(true);
+        setMessage("SURVIVAL ASSETS READY — WAVE 01");
+      }
     }).catch(error => {
       console.error("[realstrike] required survival assets failed", error);
       if (active) {
@@ -319,7 +323,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const rival = mode === "battle";
       const kind = rival ? "RIVAL" : drone ? "DRONE" : "ZOMBIE";
       const maxHp = drone ? 120 : rival ? 110 : 100;
-      g.userData = { targetId: `${wave}:${i}`, hp: maxHp, maxHp, dead: false, kind, nextAttackAt: 0, deathDirection: i % 2 === 0 ? -1 : 1 };
+      g.userData = { targetId: `${wave}:${i}`, hp: maxHp, maxHp, dead: false, kind, nextAttackAt: performance.now() / 1000 + 5, deathDirection: i % 2 === 0 ? -1 : 1 };
 
       if (drone) {
         if (!addDrone(g)) {
@@ -901,14 +905,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           if (target.userData.dead) return false;
           const distance = Math.hypot(camera.position.x - target.position.x, camera.position.z - target.position.z);
           const crowdRing = Math.floor(targets.current.indexOf(target) / 8);
-          const range = target.userData.kind === "DRONE" ? 2.85 : 2.05 + crowdRing * 0.72;
+          const range = target.userData.kind === "DRONE" ? 5.45 + crowdRing * 0.85 : 4.85 + crowdRing * 0.85;
           return distance <= range && (target.userData.nextAttackAt ?? 0) <= now;
         })
         .sort((a, b) => a.position.distanceTo(camera.position) - b.position.distanceTo(camera.position));
       const attacker = attackers[0];
       if (!attacker) return;
 
-      attacker.userData.nextAttackAt = now + (attacker.userData.kind === "DRONE" ? 1.2 : 1.45);
+      attacker.userData.nextAttackAt = now + (attacker.userData.kind === "DRONE" ? 2.2 : 2.0);
       if (attacker.userData.kind === "ZOMBIE") {
         const punchDuration = Number(attacker.userData.attackDuration) || 0.65;
         attacker.userData.attackAnimationUntil = now + Math.min(0.9, Math.max(0.35, punchDuration));
@@ -918,7 +922,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         attacker.userData.attackAnimationUntil = now + Math.min(0.95, Math.max(0.4, strikeDuration));
         setDroneMotion(attacker, "attack");
       }
-      playerHitCooldown.current = now + 0.82;
+      playerHitCooldown.current = now + 1.05;
       const worldPos = attacker.position.clone();
       worldPos.y += attacker.userData.kind === "DRONE" ? 1.2 : 1.4;
       const projected = worldPos.project(camera);
@@ -1089,7 +1093,11 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     } catch (error) { console.warn("[realstrike] sound unavailable", error); }
   }
   useEffect(() => () => { void audio.current?.close(); }, []);
-  useEffect(() => { if (autoCamera) void enableCamera(); }, []);
+  useEffect(() => {
+    if (!autoCamera) return;
+    const timer = window.setTimeout(() => { void enableCamera(); }, 350);
+    return () => window.clearTimeout(timer);
+  }, [autoCamera]);
 
   const fire = useCallback(() => {
     const now = performance.now();
@@ -1416,7 +1424,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       setMessage("CAMERA COULD NOT STOP — CLOSE AND REOPEN THE MATCH");
     }
   }
-  return <main className={cameraOn && Capacitor.isNativePlatform() ? "app match-app native-camera-live" : "app match-app"}>
+  return <main data-survival-assets={zombiesReady ? "ready" : "loading"} className={cameraOn && Capacitor.isNativePlatform() ? "app match-app native-camera-live" : "app match-app"}>
     <header className="match-header">
       <div className="brand"><span className="mark">R</span><div><b>REALSTRIKE</b><small>TACTICAL OPERATIONS</small></div></div>
       <div className="match-top-right">{onExit && <button className="match-menu" aria-label="Leave match" onClick={onExit}>✕</button>}</div>
@@ -1437,7 +1445,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "CAMERA ON" : "3D RANGE"} · {movementState} {movementSpeed.toFixed(1)} m/s</span></div>
       <button className="aim-control-toggle" style={{ position: "absolute", left: 14, bottom: 86, zIndex: 12, padding: "9px 12px", border: "1px solid rgba(120,190,220,.65)", borderRadius: 8, background: "rgba(7,16,24,.86)", color: "#e8f5ff", fontSize: 10, fontWeight: 800, letterSpacing: 1 }} onClick={() => { const next = aimControlMode === "stick" ? "tilt" : "stick"; setAimControlMode(next); aimControlModeRef.current = next; aim.current.set(0, 0); setAimPoint({ x: 50, y: 50 }); }}>AIM: {aimControlMode === "stick" ? "JOYSTICK" : "PHONE TILT"}</button>
       <div className="touch-joystick" style={{ opacity: aimControlMode === "stick" ? 1 : 0.35, pointerEvents: aimControlMode === "stick" ? "auto" : "none" }} onPointerDown={joystickDown} onPointerMove={joystickMove} onPointerUp={joystickUp} onPointerCancel={joystickUp} aria-label="Aim control"><div className="joystick-arrows">⌖</div><div className="joystick-knob" /></div>
-      <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onPointerDown={pullTrigger} onPointerUp={releaseTrigger} onPointerLeave={releaseTrigger} onPointerCancel={releaseTrigger} onContextMenu={e => e.preventDefault()} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>
+      <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className={cameraOn ? "touch-btn camera-toggle active" : "touch-btn camera-toggle"} onClick={toggleCamera}><span className="camera-glyph">◉</span><small>{cameraOn ? "CAM OFF" : "CAMERA"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onPointerDown={pullTrigger} onPointerUp={releaseTrigger} onPointerLeave={releaseTrigger} onPointerCancel={releaseTrigger} onContextMenu={e => e.preventDefault()} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>
       {grenadeThrowing && <div className="grenade-projectile" onAnimationEnd={detonateGrenade}><span /></div>}
       {explosion && <div className="grenade-blast" /> }
     </section>
