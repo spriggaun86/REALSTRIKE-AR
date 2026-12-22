@@ -38,3 +38,11 @@
 .rs-gun img,.rs-gun i{flex:1;min-height:0;width:100%;object-fit:contain}
 .rs-gun strong{font-size:11px;letter-spacing:1px}.rs-gun small{font-size:8px;color:#9aa6ba}
 @media(orientation:portrait){.rs-guns{grid-template-columns:1fr 1fr;flex:none;grid-auto-rows:110px}}
+/* One slim weapon strip along the bottom, between the joystick and the fire buttons. */
+.match-app .match-controls{left:50%;right:auto;bottom:6px;transform:translateX(-50%);width:auto;max-width:54vw;display:flex;flex-direction:row;align-items:stretch;gap:5px;padding:5px}
+.match-app .match-controls .weapon-row{flex-direction:row;gap:4px}
+.match-app .match-controls .weapon{padding:5px 8px;font-size:8px;white-space:nowrap}
+.match-app .match-controls .weapon small,.match-app .match-controls .weapon-key,.match-app .match-controls .ammo-row>span,.match-app .match-controls .notice{display:none}
+.match-app .match-controls .ammo-row{display:flex;gap:6px;padding:3px 6px;white-space:nowrap}
+.match-app .match-arena .bottom-hud{bottom:58px;width:auto;max-width:48vw;white-space:nowrap;overflow:hidden}
+@media(orientation:portrait){.match-app .match-controls{max-width:96vw;flex-wrap:wrap;justify-content:center}}

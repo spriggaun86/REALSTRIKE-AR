@@ -243,7 +243,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           o.userData.hitZone = "body";
         }
       });
-      g.position.set((i - (count - 1) / 2) * 1.75, 0, -4.4 - (i % 2) * 1.45);
+      g.position.set((i - (count - 1) / 2) * 1.75, 0, -1.2 - (i % 2) * 1.6);
       scene.add(g);
       targets.current.push(g);
     }
@@ -452,12 +452,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const camera = cameraRef.current;
     if (!camera) return;
     const view = new THREE.Group();
-    view.position.set(0.3, -0.25, -0.8);
+    view.position.set(0.34, -0.27, -1.05);
     view.rotation.set(0.02, 0.1, 0);
     camera.add(view);
     weaponView.current = view;
     const long = WEAPONS[weapon].capacity <= 8 || weapon === "machinegun";
-    void loadGun(weapon, weapon.startsWith("pistol") ? 0.42 : long ? 0.75 : 0.6)
+    void loadGun(weapon, weapon.startsWith("pistol") ? 0.3 : long ? 0.66 : 0.48)
       .then(gun => { view.add(gun); })
       .catch(error => { console.error("[realstrike] gun model failed", error); setMessage("WEAPON MODEL FAILED TO LOAD"); });
     return () => {
@@ -471,7 +471,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (!view) return;
     let frame = 0;
     let start = 0;
-    const basePosition = new THREE.Vector3(0.3, -0.25, -0.8);
+    const basePosition = new THREE.Vector3(0.34, -0.27, -1.05);
     const baseRotation = new THREE.Euler(0.02, 0.1, 0);
     const duration = WEAPONS[weapon].reload;
     const animateReload = (time: number) => {
