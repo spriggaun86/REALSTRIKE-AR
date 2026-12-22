@@ -1,22 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
-import { addZombie, loadZombies } from "./zombies";
+import { addDrone, addZombie, loadDrone, loadZombies } from "./zombies";
+import { DEFAULT_LOADOUT, WEAPONS, loadGun, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { CameraPreview } from "@capacitor-community/camera-preview";
 
 type Mode = "survival" | "battle";
-type Weapon = "PISTOL" | "AR" | "SNIPER";
 type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
 type DamageArrow = { left: number; top: number; angle: number };
 
-const WEAPONS: Record<Weapon, { damage: number; headshot: number; capacity: number; cooldown: number; label: string }> = {
-  PISTOL: { damage: 25, headshot: 50, capacity: 12, cooldown: 380, label: "SIDEARM" },
-  AR: { damage: 20, headshot: 40, capacity: 30, cooldown: 115, label: "ASSAULT RIFLE" },
-  SNIPER: { damage: 75, headshot: 150, capacity: 5, cooldown: 850, label: "SNIPER RIFLE" }
-};
 
-export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, autoCamera = false }: { onExit?: () => void; autoCamera?: boolean; onKill?: (kind: string) => void; playerCount?: number; channel?: RealtimeChannel | null; playerId?: string } = {}) {
+export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, autoCamera = false, loadout = DEFAULT_LOADOUT }: { loadout?: Weapon[]; onExit?: () => void; autoCamera?: boolean; onKill?: (kind: string) => void; playerCount?: number; channel?: RealtimeChannel | null; playerId?: string } = {}) {
   const mount = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -38,24 +33,27 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const remotePlayers = useRef(new Map<string, THREE.Group>());
   const [aimMode, setAimMode] = useState(false);
   const [zombiesReady, setZombiesReady] = useState(false);
-  useEffect(() => { void loadZombies().then(() => setZombiesReady(true)); }, []);
+  useEffect(() => { void Promise.all([loadZombies(), loadDrone()]).then(() => setZombiesReady(true)); }, []);
   const aimModeRef = useRef(false);
   aimModeRef.current = aimMode;
-  const weaponRef = useRef<Weapon>("PISTOL");
+  const magazines = useRef<Partial<Record<Weapon, number>>>({});
+  const trigger = useRef<number | null>(null);
+  const fireRef = useRef<() => void>(() => {});
+  const weaponRef = useRef<Weapon>(loadout[0]);
   const [movementSpeed, setMovementSpeed] = useState(0);
   const [movementState, setMovementState] = useState("STATIONARY");
   const [grenades, setGrenades] = useState(2);
   const [grenadeThrowing, setGrenadeThrowing] = useState(false);
   const [explosion, setExplosion] = useState(false);
   const [mode, setMode] = useState<Mode>("survival");
-  const [weapon, setWeapon] = useState<Weapon>("PISTOL");
+  const [weapon, setWeapon] = useState<Weapon>(loadout[0]);
   const [cameraOn, setCameraOn] = useState(false);
   const [hp, setHp] = useState(100);
   const [damageArrow, setDamageArrow] = useState<DamageArrow | null>(null);
   const [incomingFlash, setIncomingFlash] = useState(false);
   const [hitNumber, setHitNumber] = useState<{left:number;top:number;damage:number;headshot:boolean;key:number}|null>(null);
   const [score, setScore] = useState(0);
-  const [ammo, setAmmo] = useState(WEAPONS.PISTOL.capacity);
+  const [ammo, setAmmo] = useState(WEAPONS[loadout[0]].capacity);
   const [message, setMessage] = useState("RANGE HOT — TAP A TARGET, THEN FIRE");
   const [aimPoint, setAimPoint] = useState({ x: 50, y: 50 });
   const [wave, setWave] = useState(1);
@@ -137,7 +135,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const maxHp = drone ? 120 : rival ? 110 : 100;
       g.userData = { hp: maxHp, maxHp, dead: false, kind };
 
-      if (drone) {
+      if (drone && addDrone(g)) {
+        // modelled drone added
+      } else if (drone) {
         const shell = mat(0x8a653d, 0.38, 0.72);
         const dark = mat(0x202b34, 0.5, 0.7);
         const glow = new THREE.MeshStandardMaterial({ color: 0xffa62b, emissive: 0xff6a00, emissiveIntensity: 1.8, metalness: 0.35 });
@@ -333,7 +333,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const delta = Math.min((timestamp - (lastRender || timestamp - 16.67)) / 1000, 0.05);
       lastRender = timestamp;
       const now = timestamp * 0.001;
-      const desiredFov = aimModeRef.current ? (weaponRef.current === "SNIPER" ? 16 : 38) : 65;
+      const desiredFov = aimModeRef.current ? (WEAPONS[weaponRef.current].scope ? 16 : 38) : 65;
       const nextFov = THREE.MathUtils.damp(camera.fov, desiredFov, 13, delta);
       if (Math.abs(camera.fov - nextFov) > 0.015) {
         camera.fov = nextFov;
@@ -438,138 +438,31 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       window.clearTimeout(reloadTimer.current);
       reloadTimer.current = null;
     }
-    setAmmo(WEAPONS[weapon].capacity);
+    setAmmo(magazines.current[weapon] ?? WEAPONS[weapon].capacity);
     setReloading(false);
   }, [weapon]);
+
+  function selectWeapon(next: Weapon) {
+    if (next === weapon) return;
+    magazines.current[weapon] = ammo;
+    setWeapon(next);
+  }
 
   useEffect(() => {
     const camera = cameraRef.current;
     if (!camera) return;
     const view = new THREE.Group();
-    const metal = new THREE.MeshStandardMaterial({ color: 0x303b43, metalness: 0.82, roughness: 0.28 });
-    const polymer = new THREE.MeshStandardMaterial({ color: 0x171d22, metalness: 0.24, roughness: 0.72 });
-    const accent = new THREE.MeshStandardMaterial({ color: 0x9c252b, metalness: 0.5, roughness: 0.42 });
-    const addBox = (size: [number,number,number], material: THREE.Material, pos: [number,number,number], rot: [number,number,number] = [0,0,0]) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
-      mesh.position.set(...pos); mesh.rotation.set(...rot); view.add(mesh); return mesh;
-    };
-    const addCylinder = (radiusTop: number, radiusBottom: number, height: number, material: THREE.Material, pos: [number,number,number], rot: [number,number,number] = [0,0,0]) => {
-      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop,radiusBottom,height,10),material);
-      mesh.position.set(...pos); mesh.rotation.set(...rot); view.add(mesh); return mesh;
-    };
-    const sleeve = new THREE.MeshStandardMaterial({ color: 0xb78368, roughness: 0.96 });
-    const glove = new THREE.MeshStandardMaterial({ color: 0x171e22, roughness: 0.9 });
-    const wristWrap = new THREE.MeshStandardMaterial({ color: 0x555847, roughness: 0.95 });
-    const exposedSkin = new THREE.MeshStandardMaterial({ color: 0x9a7962, roughness: 0.95 });
-    const addArm = (x: number, y: number, z: number, length: number, angle: number) => {
-      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, length, 4, 8), sleeve);
-      forearm.position.set(x, y, z); forearm.rotation.z = angle; view.add(forearm);
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.1, 10), wristWrap);
-      cuff.position.set(x + Math.sin(angle) * length * 0.42, y + Math.cos(angle) * length * 0.42, z);
-      cuff.rotation.z = angle; view.add(cuff);
-    };
-    const addGlovedHand = (x: number, y: number, z: number, rotation = 0) => {
-      const hand = new THREE.Group();
-      hand.position.set(x, y, z); hand.rotation.z = rotation; view.add(hand);
-      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.12, 0.13), glove);
-      hand.add(palm);
-      for (let finger = 0; finger < 4; finger++) {
-        const offset = (finger - 1.5) * 0.034;
-        const segment = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.055, 3, 6), exposedSkin);
-        segment.position.set(offset, -0.09, -0.005); hand.add(segment);
-        const gloveTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.025, 3, 6), glove);
-        gloveTip.position.set(offset, -0.045, -0.005); hand.add(gloveTip);
-      }
-      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.06, 3, 6), glove);
-      thumb.position.set(0.095, -0.005, -0.005); thumb.rotation.z = -0.8; hand.add(thumb);
-      return hand;
-    };
-    // First-person bare forearms, olive wrist wraps and fingerless tactical gloves, matched to the supplied Striker-hands reference.
-    addArm(0.27, -0.22, 0.18, 0.38, -0.48);
-    addGlovedHand(0.1, -0.13, 0.015, -0.2);
-    if (weapon !== "PISTOL") {
-      addArm(-0.22, -0.28, 0.08, 0.34, 0.46);
-      addGlovedHand(-0.18, -0.12, -0.32, 0.25);
-    }
-    if (weapon === "PISTOL") {
-      addBox([0.13,0.17,0.42],metal,[0,0,0]);
-      addBox([0.105,0.22,0.13],polymer,[0,-0.17,0.1],[0.22,0,0]);
-      addCylinder(0.047,0.047,0.34,metal,[0,0.015,-0.35],[Math.PI/2,0,0]);
-      addBox([0.16,0.035,0.09],accent,[0,0.105,-0.12]);
-    } else {
-      const long = weapon === "SNIPER";
-      addBox([0.18,0.2,long ? 1.1 : 0.78],metal,[0,0,0]);
-      addBox([0.15,0.25,0.27],polymer,[0,-0.2,0.15],[0.12,0,0]);
-      addBox([0.14,0.31,0.17],polymer,[0,-0.2,-0.23]);
-      addBox([0.12,0.3,0.11],polymer,[0,-0.24,0.03]);
-      addCylinder(0.045,0.045,long ? 0.85 : 0.5,metal,[0,0.02,long ? -0.82 : -0.57],[Math.PI/2,0,0]);
-      if (long) {
-        addCylinder(0.105,0.105,0.42,polymer,[0,0.19,-0.32],[Math.PI/2,0,0]);
-        addCylinder(0.075,0.075,0.28,accent,[0,0.19,-0.32],[Math.PI/2,0,0]);
-      } else {
-        addBox([0.12,0.1,0.26],polymer,[0,0.15,-0.2]);
-        addBox([0.06,0.07,0.3],accent,[0,0.22,-0.2]);
-      }
-    }
-    // Reference-guided detailing: the original uploads were weapon/hand reference images,
-    // so these are modeled 3D meshes rather than pretending the images are importable GLBs.
-    const detailBox = (size: [number,number,number], material: THREE.Material, pos: [number,number,number], rot: [number,number,number] = [0,0,0]) => addBox(size,material,pos,rot);
-    if (weapon === "PISTOL") {
-      // Slide serrations, front/rear sights, magazine base, muzzle crown and trigger detail.
-      for (let side of [-1,1]) {
-        detailBox([0.012,0.075,0.014],polymer,[side*0.076,0.018,0.07]);
-        for (let groove=0;groove<5;groove++) detailBox([0.009,0.055,0.012],metal,[side*0.078,0.018,0.02-groove*0.035]);
-      }
-      detailBox([0.055,0.045,0.045],metal,[0,0.135,0.17]);
-      detailBox([0.04,0.035,0.035],metal,[0,0.13,-0.22]);
-      detailBox([0.11,0.035,0.09],accent,[0,-0.29,0.17]);
-      const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.045,0.009,5,14),accent);
-      muzzle.position.set(0,0.015,-0.535); view.add(muzzle);
-    } else if (weapon === "AR") {
-      // Separate stock, curved magazine, handguard vents, receiver pins and top rail.
-      detailBox([0.16,0.16,0.3],polymer,[0,0.015,0.48]);
-      detailBox([0.13,0.31,0.18],polymer,[0,-0.23,0.06],[0.13,0,0]);
-      detailBox([0.035,0.06,0.7],metal,[0,0.145,-0.12]);
-      for (let side of [-1,1]) {
-        for (let vent=0;vent<6;vent++) detailBox([0.012,0.028,0.055],polymer,[side*0.096,0.02,-0.23-vent*0.07]);
-        for (let pin=0;pin<3;pin++) {
-          const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.012,8),accent);
-          bolt.rotation.z=Math.PI/2; bolt.position.set(side*0.095,0.025,0.12-pin*0.12); view.add(bolt);
-        }
-      }
-      detailBox([0.08,0.05,0.11],metal,[0,0.19,0.28]);
-      const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.047,0.009,5,14),accent);
-      muzzle.position.set(0,0.02,-0.84); view.add(muzzle);
-    } else {
-      // Long precision barrel, scope mount rings, cheek rest and adjustable bipod feet.
-      detailBox([0.18,0.07,0.22],polymer,[0,0.15,0.43]);
-      detailBox([0.16,0.07,0.2],accent,[0,0.16,0.1]);
-      for (const z of [-0.34,-0.04]) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.092,0.012,5,18),metal);
-        ring.position.set(0,0.19,z); ring.rotation.x=Math.PI/2; view.add(ring);
-      }
-      for (const side of [-1,1]) {
-        const bipod = new THREE.Mesh(new THREE.CylinderGeometry(0.014,0.022,0.36,7),metal);
-        bipod.position.set(side*0.12,-0.22,-0.64); bipod.rotation.z=side*0.24; view.add(bipod);
-        detailBox([0.07,0.035,0.08],polymer,[side*0.16,-0.4,-0.64]);
-      }
-      const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.039,0.008,5,14),accent);
-      muzzle.position.set(0,0.02,-1.17); view.add(muzzle);
-    }
-    view.position.set(0.42,-0.34,-0.72);
-    view.rotation.set(-0.08,-0.12,0.02);
+    view.position.set(0.3, -0.25, -0.8);
+    view.rotation.set(0.02, 0.1, 0);
     camera.add(view);
     weaponView.current = view;
+    const long = WEAPONS[weapon].capacity <= 8 || weapon === "machinegun";
+    void loadGun(weapon, weapon.startsWith("pistol") ? 0.42 : long ? 0.75 : 0.6)
+      .then(gun => { view.add(gun); })
+      .catch(error => { console.error("[realstrike] gun model failed", error); setMessage("WEAPON MODEL FAILED TO LOAD"); });
     return () => {
       if (weaponView.current === view) weaponView.current = null;
       camera.remove(view);
-      view.traverse(o => {
-        if (o instanceof THREE.Mesh) {
-          o.geometry.dispose();
-          const m = o.material;
-          if (Array.isArray(m)) m.forEach(x => x.dispose()); else m.dispose();
-        }
-      });
     };
   }, [weapon, playerCount]);
 
@@ -578,9 +471,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (!view) return;
     let frame = 0;
     let start = 0;
-    const basePosition = new THREE.Vector3(0.42, -0.34, -0.72);
-    const baseRotation = new THREE.Euler(-0.08, -0.12, 0.02);
-    const duration = weapon === "SNIPER" ? 1750 : weapon === "AR" ? 1450 : 1150;
+    const basePosition = new THREE.Vector3(0.3, -0.25, -0.8);
+    const baseRotation = new THREE.Euler(0.02, 0.1, 0);
+    const duration = WEAPONS[weapon].reload;
     const animateReload = (time: number) => {
       if (!start) start = time;
       const progress = Math.min(1, (time - start) / duration);
@@ -609,13 +502,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (damageTimeout.current !== null) window.clearTimeout(damageTimeout.current);
   }, []);
 
+  const selectRef = useRef<(next: Weapon) => void>(() => {});
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const el = event.target as HTMLElement | null;
       if (el && ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) return;
-      if (event.key === "1") setWeapon("PISTOL");
-      if (event.key === "2") setWeapon("AR");
-      if (event.key === "3") setWeapon("SNIPER");
+      if (event.key === "1") selectRef.current(loadout[0]);
+      if (event.key === "2") selectRef.current(loadout[1]);
+      if (event.key === "3") selectRef.current(loadout[2]);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -715,14 +609,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     try {
       const ctx = (audio.current ??= new AudioContext());
       void ctx.resume();
-      const length = kind === "SNIPER" ? 0.45 : kind === "AR" ? 0.1 : 0.18;
+      const length = WEAPONS[kind].auto ? 0.09 : WEAPONS[kind].capacity <= 8 ? 0.45 : 0.18;
       const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 3);
       const source = ctx.createBufferSource();
       const filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.value = kind === "SNIPER" ? 1400 : 2600;
+      filter.frequency.value = WEAPONS[kind].capacity <= 8 ? 1300 : 2600;
       source.buffer = buffer;
       source.connect(filter).connect(ctx.destination);
       source.start();
@@ -769,6 +663,22 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         hitNumberTimer.current = window.setTimeout(() => setHitNumber(null), 850);
       }
     }
+    if (stats.blast) {
+      for (const other of targets.current) {
+        if (other === target || other.userData.dead || other.position.distanceTo(target.position) > stats.blast) continue;
+        other.userData.hp -= 80;
+        if (channel && mode === "survival") void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex: targets.current.indexOf(other), damage: 80, playerId } });
+        if (other.userData.hp <= 0) {
+          other.userData.dead = true;
+          other.visible = false;
+          setScore(s => s + 100);
+          setKills(k => k + 1);
+          onKill?.(other.userData.kind);
+        }
+      }
+      setExplosion(true);
+      window.setTimeout(() => setExplosion(false), 420);
+    }
     const targetIndex = targets.current.indexOf(target);
     if (channel && mode === "survival" && targetIndex >= 0) void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex, damage, playerId } });
     target.userData.hp -= damage;
@@ -796,6 +706,19 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       setMessage(`${isHeadshot ? "HEADSHOT" : "BODY HIT"} — ${damage} DAMAGE · ${target.userData.hp} HP LEFT`);
     }
   }, [ammo, weapon, mode, reloading, reserveAmmo, onKill, channel, playerId]);
+
+  selectRef.current = selectWeapon;
+  fireRef.current = fire;
+  const releaseTrigger = () => {
+    if (trigger.current !== null) window.clearInterval(trigger.current);
+    trigger.current = null;
+  };
+  const pullTrigger = () => {
+    releaseTrigger();
+    fireRef.current();
+    if (WEAPONS[weapon].auto) trigger.current = window.setInterval(() => fireRef.current(), WEAPONS[weapon].cooldown + 5);
+  };
+  useEffect(() => releaseTrigger, [weapon]);
 
   const joystickDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -872,7 +795,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       setReserveAmmo(current => Math.max(0, current - loaded));
       setReloading(false);
       setMessage("MAGAZINE READY — " + loaded + " ROUNDS LOADED");
-    }, weapon === "SNIPER" ? 1750 : weapon === "AR" ? 1450 : 1150);
+    }, WEAPONS[weapon].reload);
   }
 
   function changeMode(next: Mode) {
@@ -883,6 +806,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     setHp(100);
     setDamageArrow(null);
     setGrenades(2);
+    magazines.current = {};
     setAmmo(WEAPONS[weapon].capacity);
     setReserveAmmo(WEAPONS[weapon].capacity * 4);
     setReloading(false);
@@ -926,14 +850,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         <div className="health"><small>PLAYER HEALTH</small><strong>{hp} HP</strong><div className="bar"><span style={{ width: hp + "%" }} /></div></div>
         <div className="score"><small>{mode === "survival" ? "WAVE " + wave : "RIVALS ELIMINATED"}</small><strong>{mode === "survival" ? String(wave).padStart(2, "0") : kills.toString().padStart(2, "0")}</strong>{mode === "battle" && <small className="points">ALIVE {targets.current.filter(t => !t.userData.dead).length + (hp > 0 ? 1 : 0)}</small>}<small className="points">SCORE {score.toString().padStart(5, "0")}</small></div>
       </div>
-      {aimMode && weapon === "SNIPER" && <div className="sniper-scope" aria-label="Sniper scope, approximately four-times virtual magnification"><div className="scope-reticle"><i /><b /><em /></div><span className="scope-magnification">4× OPTIC</span><span className="scope-range">RANGE VIEW</span></div>}
+      {aimMode && WEAPONS[weapon].scope && <div className="sniper-scope" aria-label="Sniper scope, approximately four-times virtual magnification"><div className="scope-reticle"><i /><b /><em /></div><span className="scope-magnification">4× OPTIC</span><span className="scope-range">RANGE VIEW</span></div>}
       <div className="crosshair" style={{ left: aimPoint.x + "%", top: aimPoint.y + "%" }}><span /><span /></div>
       {incomingFlash && <div className="incoming-damage-flash" aria-label="You have been hit" />}
       {hitNumber && <div key={hitNumber.key} className={hitNumber.headshot ? "damage-number headshot" : "damage-number"} style={{left: hitNumber.left + "%", top: hitNumber.top + "%"}}><strong>{hitNumber.damage}</strong><small>{hitNumber.headshot ? "HEADSHOT" : "DAMAGE"}</small></div>}
       {damageArrow && <div className="damage-arrow" style={{ left: damageArrow.left + "%", top: damageArrow.top + "%", transform: `translate(-50%,-50%) rotate(${damageArrow.angle}deg)` }} aria-label="Incoming damage direction"><span /></div>}
       <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "CAMERA ON" : "3D RANGE"} · {movementState} {movementSpeed.toFixed(1)} m/s</span></div>
       <div className="touch-joystick" onPointerDown={joystickDown} onPointerMove={joystickMove} onPointerUp={joystickUp} onPointerCancel={joystickUp} aria-label="Aim control"><div className="joystick-arrows">⌖</div><div className="joystick-knob" /></div>
-      <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onClick={fire} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>
+      <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onPointerDown={pullTrigger} onPointerUp={releaseTrigger} onPointerLeave={releaseTrigger} onPointerCancel={releaseTrigger} onContextMenu={e => e.preventDefault()} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>
       {grenadeThrowing && <div className="grenade-projectile" onAnimationEnd={detonateGrenade}><span /></div>}
       {explosion && <div className="grenade-blast" /> }
     </section>
@@ -942,7 +866,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         <button className={mode === "survival" ? "active" : ""} onClick={() => changeMode("survival")}>SURVIVAL</button>
         <button className={mode === "battle" ? "active" : ""} onClick={() => changeMode("battle")}>BATTLE ROYALE</button>
       </div>
-      <div className="weapon-row match-weapon-row">{(["PISTOL", "AR", "SNIPER"] as Weapon[]).map((w, i) => <button key={w} onClick={() => setWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {w}<small>{WEAPONS[w].damage} BODY / {WEAPONS[w].headshot} HEAD</small></button>)}</div>
+      <div className="weapon-row match-weapon-row">{loadout.map((w, i) => <button key={w} onClick={() => selectWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {WEAPONS[w].label}<small>{WEAPONS[w].damage} BODY / {WEAPONS[w].headshot} HEAD</small></button>)}</div>
       <div className={reloading ? "ammo-row match-ammo-row is-reloading" : "ammo-row match-ammo-row"}><span>{WEAPONS[weapon].label}</span><strong>{ammo} / {WEAPONS[weapon].capacity}</strong><small className="reserve-count">+{reserveAmmo}</small><button className="reload" onClick={reload} disabled={reloading || ammo >= WEAPONS[weapon].capacity || reserveAmmo <= 0}>{reloading ? "RELOADING..." : "RELOAD"}</button></div>
       <div className="action-row match-action-row"><button className="secondary" onClick={toggleCamera}>{cameraOn ? "TURN CAMERA OFF" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
       {hp <= 0 && <button className="restart" onClick={() => changeMode(mode)}>RESTART {mode === "survival" ? "SURVIVAL" : "BATTLE ROYALE"}</button>}

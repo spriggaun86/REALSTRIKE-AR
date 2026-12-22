@@ -10,9 +10,13 @@ const userId = "00000000-0000-4000-8000-000000000001";
 const user = { id: userId, aud: "authenticated", role: "authenticated", is_anonymous: true, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
 const token = [{ alg: "HS256", typ: "JWT" }, { sub: userId, exp: 4102444800 }, "test"].map(v => Buffer.from(JSON.stringify(v)).toString("base64url")).join(".");
 
+const errors = [];
 async function run(name, { anonymousDisabled = false, takenName = false }, check) {
   const page = await browser.newPage({ viewport: { width: 800, height: 360 } });
   const calls = [];
+  errors.length = 0;
+  page.on("console", message => { if (message.type() === "error" && message.text().includes("[realstrike]")) errors.push(message.text()); });
+  page.on("pageerror", error => errors.push(String(error)));
   await page.route("**/*.supabase.co/**", async route => {
     const url = new URL(route.request().url());
     calls.push(url.pathname);
@@ -55,6 +59,15 @@ try {
   });
   await run("solo goes straight into a match and can leave", {}, async page => {
     await page.getByRole("button", { name: /SOLO/ }).click();
+    await page.getByRole("button", { name: /HAMMER ROCKET/ }).click(); // a 4th pick is ignored
+    assert.equal(await page.locator(".rs-gun.on").count(), 3);
+    await page.locator(".rs-gun img").nth(9).waitFor();
+    assert.deepEqual(errors, []);
+    await page.screenshot({ path: "shots/armory.png" });
+    await page.getByRole("button", { name: "DEPLOY" }).click();
+    await page.waitForTimeout(4000);
+    await page.screenshot({ path: "shots/match.png" });
+    assert.deepEqual(errors, []);
     await page.getByRole("button", { name: "Leave match" }).click();
     await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
   });

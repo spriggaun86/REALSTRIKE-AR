@@ -1,0 +1,8 @@
+Shooter Asset Library
+=====================
+
+1. 3D models (assets/*.glb) and their rendered previews (previews/*.png)
+   originate from CC0 public-domain packs by Kenney (kenney.nl) and
+   Quaternius (quaternius.com). Under CC0 1.0 they are free for any use,
+   commercial or otherwise, with no attribution required:
+   https://creativecommons.org/publicdomain/zero/1.0/

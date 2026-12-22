@@ -46,3 +46,38 @@ export function addZombie(group: THREE.Group, index: number): boolean {
   group.userData.mixer = mixer;
   return true;
 }
+
+let drone: GLTF | null = null;
+export function loadDrone() {
+  return new GLTFLoader().loadAsync("./models/drone.glb").then(gltf => { drone = gltf; })
+    .catch(error => console.error("[realstrike] drone model failed to load", error));
+}
+
+/** Adds the animated attack drone. Returns false until the model is ready. */
+export function addDrone(group: THREE.Group): boolean {
+  if (!drone) return false;
+  const model = clone(drone.scene);
+  const bounds = new THREE.Box3().setFromObject(drone.scene);
+  const size = bounds.getSize(new THREE.Vector3());
+  const scale = 1.1 / Math.max(size.x, size.y, size.z);
+  model.scale.setScalar(scale);
+  model.position.copy(bounds.getCenter(new THREE.Vector3()).multiplyScalar(-scale));
+  model.position.y += 1.25;
+  model.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    object.userData.target = group;
+    object.userData.shared = true;
+    object.raycast = () => {};
+    object.frustumCulled = false;
+  });
+  group.add(model);
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = 1.25;
+  hit.userData = { target: group, hitZone: "body" };
+  group.add(hit);
+  const mixer = new THREE.AnimationMixer(model);
+  const clip = drone.animations.find(animation => animation.name.endsWith("Idle")) ?? drone.animations[0];
+  if (clip) mixer.clipAction(clip).play();
+  group.userData.mixer = mixer;
+  return true;
+}

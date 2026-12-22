@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { Session, RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { Game } from "./App";
+import Armory from "./Armory";
+import type { Weapon } from "./weapons";
 import "./lobby.css";
 
 type Room = { id: string; room_code: string; mode: "survival" | "battle_royale" | "duel"; status: string; host_user_id: string; max_players: number };
@@ -27,6 +29,7 @@ export default function MultiplayerGate() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("CHOOSE YOUR CALLSIGN TO ENTER");
   const [launched, setLaunched] = useState(false);
+  const [loadout, setLoadout] = useState<Weapon[] | null>(null);
   const [leaderboard, setLeaderboard] = useState<Leader[]>([]);
   const [code, setCode] = useState("");
   const channel = useRef<RealtimeChannel | null>(null);
@@ -191,7 +194,7 @@ export default function MultiplayerGate() {
     setBusy(true);
     await supabase.from("room_players").delete().eq("room_id", room.id).eq("user_id", session.user.id);
     if (room.host_user_id === session.user.id) await supabase.from("game_rooms").update({ status: "cancelled" }).eq("id", room.id);
-    setRoom(null); setLaunched(false); setBusy(false); setNotice("YOU LEFT THE ROOM");
+    setRoom(null); setLaunched(false); setLoadout(null); setBusy(false); setNotice("YOU LEFT THE ROOM");
   }
 
   async function recordKill() {
@@ -202,8 +205,10 @@ export default function MultiplayerGate() {
 
   const status = <p role="status" aria-live="polite" className={notice.includes("FAILED") || notice.includes("NOT AVAILABLE") || notice.includes("MUST BE") ? "rs-status bad" : "rs-status"}>{notice}</p>;
 
-  if (launched && room) return <>
-    <Game autoCamera playerCount={room.max_players} channel={gameChannel} playerId={session?.user.id ?? ""} onKill={() => void recordKill()} onExit={() => void leaveRoom()} />
+  if (launched && room && !loadout) return <Armory onDeploy={setLoadout} onBack={() => void leaveRoom()} />;
+
+  if (launched && room && loadout) return <>
+    <Game loadout={loadout} autoCamera playerCount={room.max_players} channel={gameChannel} playerId={session?.user.id ?? ""} onKill={() => void recordKill()} onExit={() => void leaveRoom()} />
     {room.max_players > 1 && <div className="rs-room-badge">ROOM {room.room_code} · {online} CONNECTED</div>}
   </>;
 

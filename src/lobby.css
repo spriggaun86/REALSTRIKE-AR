@@ -31,3 +31,10 @@
 .app.match-app{position:fixed;inset:0;max-width:none;margin:0;padding:0;display:block;overflow:hidden;user-select:none}
 .match-app .match-controls .mode-tabs,.match-app .match-controls .action-row{display:none}
 .match-app header{display:flex}
+.rs-guns{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr;gap:8px}
+.rs-gun{position:relative;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;padding:6px;background:#111827e8;border:2px solid #ffffff1c;color:#fff}
+.rs-gun.on{border-color:#ffb648;background:#33270f}
+.rs-gun b{position:absolute;top:4px;left:6px;background:#ffb648;color:#111;width:18px;line-height:18px}
+.rs-gun img,.rs-gun i{flex:1;min-height:0;width:100%;object-fit:contain}
+.rs-gun strong{font-size:11px;letter-spacing:1px}.rs-gun small{font-size:8px;color:#9aa6ba}
+@media(orientation:portrait){.rs-guns{grid-template-columns:1fr 1fr;flex:none;grid-auto-rows:110px}}
