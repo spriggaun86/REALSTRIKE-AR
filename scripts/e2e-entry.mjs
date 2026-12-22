@@ -69,7 +69,39 @@ try {
     assert.deepEqual(errors, []);
     await page.screenshot({ path: "shots/armory.png" });
     await page.getByRole("button", { name: "DEPLOY" }).click();
-    await page.waitForTimeout(4000);
+    await page.waitForTimeout(1200);
+
+    // Exercise the live HUD controls, not just the route into the match.
+    const aimControl = page.locator(".aim-control-toggle");
+    await aimControl.click();
+    assert.match(await aimControl.textContent(), /PHONE TILT/);
+    await aimControl.click();
+    assert.match(await aimControl.textContent(), /JOYSTICK/);
+
+    const aimButton = page.locator(".touch-btn.aim");
+    await aimButton.click();
+    assert.ok(await aimButton.evaluate(el => el.classList.contains("active")));
+    await aimButton.click();
+    assert.ok(!(await aimButton.evaluate(el => el.classList.contains("active"))));
+
+    const ammo = page.locator(".match-ammo-row strong");
+    const beforeShot = await ammo.textContent();
+    await page.locator(".touch-btn.shoot").click();
+    await page.waitForTimeout(250);
+    assert.notEqual(await ammo.textContent(), beforeShot, "firing consumes ammunition");
+
+    const grenade = page.locator(".touch-btn.grenade");
+    await grenade.click();
+    await page.locator(".grenade-projectile").waitFor({ state: "visible" });
+    await page.waitForTimeout(650);
+    await page.locator(".grenade-projectile").waitFor({ state: "hidden" });
+
+    await page.getByRole("button", { name: /WARDEN ASSAULT RIFLE/ }).click();
+    assert.match(await ammo.textContent(), /\d+ \/ \d+/);
+    await page.getByRole("button", { name: "RELOAD" }).click();
+    await page.waitForTimeout(300);
+
+    await page.waitForTimeout(2500);
     await page.screenshot({ path: "shots/match.png" });
     assert.deepEqual(errors, []);
     await page.getByRole("button", { name: "Leave match" }).click();
