@@ -65,7 +65,19 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const aimControlModeRef = useRef<"stick" | "tilt">("stick");
   aimControlModeRef.current = aimControlMode;
   const [zombiesReady, setZombiesReady] = useState(false);
-  useEffect(() => { void Promise.all([loadZombies(), loadDrone()]).then(() => setZombiesReady(true)); }, []);
+  useEffect(() => {
+    let active = true;
+    void Promise.all([loadZombies(), loadDrone()]).then(() => {
+      if (active) setZombiesReady(true);
+    }).catch(error => {
+      console.error("[realstrike] required match assets failed", error);
+      if (active) {
+        setZombiesReady(false);
+        setMessage("MATCH BLOCKED — REQUIRED ZOMBIE MODELS FAILED TO LOAD. RELOAD AFTER CHECKING YOUR CONNECTION.");
+      }
+    });
+    return () => { active = false; };
+  }, []);
   const aimModeRef = useRef(false);
   aimModeRef.current = aimMode;
   const magazines = useRef<Partial<Record<Weapon, number>>>({});
