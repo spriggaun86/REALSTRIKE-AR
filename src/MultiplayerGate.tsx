@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEven
 import type { Session, RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 const Game = lazy(() => import("./App").then(({ Game }) => ({ default: Game })));
-import Armory from "./Armory";
+const Armory = lazy(() => import("./Armory"));
 import type { Weapon } from "./weapons";
 import "./lobby.css";
 
@@ -237,7 +237,9 @@ export default function MultiplayerGate() {
   const canDeploy = !!room && online === room.max_players && (room.mode !== "duel" || online >= 2);
   const status = <p role="status" aria-live="polite" className={notice.includes("FAILED") || notice.includes("NOT AVAILABLE") || notice.includes("MUST BE") ? "rs-status bad" : "rs-status"}>{notice}</p>;
 
-  if (launched && room && !loadout) return <Armory onDeploy={setLoadout} onBack={() => void leaveRoom()} />;
+  if (launched && room && !loadout) return <Suspense fallback={<main className="rs-screen" role="status"><div className="rs-logo">REAL<b>STRIKE</b></div><p>LOADING ARMORY…</p></main>}>
+    <Armory onDeploy={setLoadout} onBack={() => void leaveRoom()} />
+  </Suspense>;
 
   if (launched && room && loadout) return <>
     <Suspense fallback={<main className="rs-screen" role="status"><div className="rs-logo">REAL<b>STRIKE</b></div><p>LOADING 3D GAME ENGINE…</p></main>}>
