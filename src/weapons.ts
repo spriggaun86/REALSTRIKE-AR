@@ -144,9 +144,12 @@ export function syncGunToHands(view: THREE.Group | null) {
   const left = bones?.leftSocket;
   if (!armRig || !gun || !right || !left) return;
   view.updateMatrixWorld(true);
-  const rightWorld = right.getWorldPosition(new THREE.Vector3());
-  const leftWorld = left.getWorldPosition(new THREE.Vector3());
-  const midpoint = rightWorld.add(leftWorld).multiplyScalar(0.5);
+  const rightWorld = (gun.userData.rightSocketPosition ??= new THREE.Vector3()) as THREE.Vector3;
+  const leftWorld = (gun.userData.leftSocketPosition ??= new THREE.Vector3()) as THREE.Vector3;
+  const midpoint = (gun.userData.gripMidpoint ??= new THREE.Vector3()) as THREE.Vector3;
+  right.getWorldPosition(rightWorld);
+  left.getWorldPosition(leftWorld);
+  midpoint.copy(rightWorld).add(leftWorld).multiplyScalar(0.5);
   view.worldToLocal(midpoint);
   midpoint.z -= Number(gun.userData.gripOffset ?? 0);
   gun.position.copy(midpoint);
