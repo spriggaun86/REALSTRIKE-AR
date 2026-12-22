@@ -56,7 +56,7 @@ export const WEAPONS: Record<Weapon, WeaponStats> = {
 };
 // The live game ships the three implemented first-person models only.
 // Keep the armory and thumbnail renderer aligned with the deployed loadout.
-export const ALL_WEAPONS: Weapon[] = [...DEFAULT_LOADOUT];
+export const ALL_WEAPONS: Weapon[] = ["pistol", "machinegun", "sniper"];
 export const DEFAULT_LOADOUT: Weapon[] = ["pistol", "machinegun", "sniper"];
 
 const cache = new Map<Weapon, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>();
