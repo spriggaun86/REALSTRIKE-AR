@@ -13,4 +13,8 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - name: Report dependency audit
+        run: |
+          npm audit --json > npm-audit.json || true
+          node -e 'const a=require("./npm-audit.json"); console.log("Dependency vulnerabilities:", JSON.stringify(a.metadata?.vulnerabilities ?? {})); for (const [name, item] of Object.entries(a.vulnerabilities ?? {})) console.log(name + " | " + item.severity + " | fix=" + JSON.stringify(item.fixAvailable));'
       - run: npm run build
