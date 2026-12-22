@@ -1322,6 +1322,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     setWave(1);
     setScore(0);
     setKills(0);
+    processedEliminations.current.clear();
     setHp(100);
     hpRef.current = 100;
     setDamageArrow(null);
