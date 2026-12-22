@@ -13,6 +13,7 @@ const token = [{ alg: "HS256", typ: "JWT" }, { sub: userId, exp: 4102444800 }, "
 const errors = [];
 async function run(name, { anonymousDisabled = false, takenName = false }, check) {
   const page = await browser.newPage({ viewport: { width: 800, height: 360 } });
+  await page.context().grantPermissions(["camera"], { origin: "http://localhost:4173" });
   const calls = [];
   errors.length = 0;
   page.on("console", message => { if (message.type() === "error" && message.text().includes("[realstrike]")) errors.push(message.text()); });
@@ -120,7 +121,9 @@ try {
     // attacking a stationary player during the longer UI smoke test.
     const cameraButton = page.locator(".match-controls .action-row .secondary");
     await cameraButton.evaluate(el => el.click());
-    await page.getByText(/CAMERA ACTIVE/).waitFor({ timeout: 8000 });
+    await page.getByText(/CAMERA ACTIVE|CAMERA FAILED/).waitFor({ timeout: 8000 });
+    const cameraStatus = await page.locator(".bottom-hud span").first().textContent();
+    assert.match(cameraStatus ?? "", /CAMERA ACTIVE/, "camera activation failed: " + cameraStatus);
     await cameraButton.evaluate(el => el.click());
     await page.getByText(/CAMERA OFF/).waitFor({ timeout: 5000 });
     await page.getByRole("button", { name: "Leave match" }).click();
