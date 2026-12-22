@@ -115,10 +115,41 @@ export function addDrone(group: THREE.Group): boolean {
   hit.userData = { target: group, hitZone: "body" };
   group.add(hit);
   const mixer = new THREE.AnimationMixer(model);
-  const clip = drone.animations.find(animation => animation.name.endsWith("Idle")) ?? drone.animations[0];
-  if (clip) mixer.clipAction(clip).play();
+  const findClip = (pattern: RegExp) => drone!.animations.find(animation => pattern.test(animation.name));
+  const idle = findClip(/idle|hover/i);
+  const attack = findClip(/attack|charge|strike/i);
+  const hitReact = findClip(/^hit$|hit.?react|damage/i);
+  const idleAction = idle ? mixer.clipAction(idle) : null;
+  const attackAction = attack ? mixer.clipAction(attack) : null;
+  const hitAction = hitReact ? mixer.clipAction(hitReact) : null;
+  if (idleAction) idleAction.play();
   group.userData.mixer = mixer;
+  group.userData.droneActions = { idle: idleAction, attack: attackAction, hit: hitAction };
+  group.userData.droneMotion = "idle";
+  if (attack) group.userData.attackDuration = attack.duration;
   return true;
+}
+
+/** Blend the drone's authored hover, strike and hit-reaction clips. */
+export function setDroneMotion(group: THREE.Group, motion: "idle" | "attack" | "hit") {
+  const actions = group.userData.droneActions as Partial<Record<"idle" | "attack" | "hit", THREE.AnimationAction | null>> | undefined;
+  if (!actions) return;
+  const next = actions[motion] ?? actions.idle;
+  const current = group.userData.activeDroneAction as THREE.AnimationAction | null | undefined;
+  if (!next) return;
+  if (next === current && motion === "idle") return;
+  current?.fadeOut(0.1);
+  next.reset();
+  if (motion === "attack" || motion === "hit") {
+    next.setLoop(THREE.LoopOnce, 1);
+    next.clampWhenFinished = true;
+  } else {
+    next.setLoop(THREE.LoopRepeat, Infinity);
+    next.clampWhenFinished = false;
+  }
+  next.fadeIn(0.1).play();
+  group.userData.activeDroneAction = next;
+  group.userData.droneMotion = motion;
 }
 
 
