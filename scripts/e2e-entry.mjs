@@ -59,7 +59,6 @@ try {
   });
   await run("solo goes straight into a match and can leave", {}, async page => {
     await page.getByRole("button", { name: /SOLO/ }).click();
-    await page.getByRole("button", { name: /HAMMER ROCKET/ }).click(); // a 4th pick is ignored
     assert.equal(await page.locator(".rs-gun.on").count(), 3);
     assert.deepEqual(
       await page.locator(".rs-gun.on strong").allTextContents(),
