@@ -1068,11 +1068,6 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
 
   weaponRef.current = weapon;
   useEffect(() => {
-    if (!autoCamera) return;
-    const timer = window.setTimeout(() => { void enableCamera(); }, 350);
-    return () => window.clearTimeout(timer);
-  }, [autoCamera]);
-  useEffect(() => {
     for (const name of ["range-floor", "range-grid"]) {
       const object = sceneRef.current?.getObjectByName(name);
       if (object) object.visible = !cameraOn;
@@ -1098,7 +1093,11 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     } catch (error) { console.warn("[realstrike] sound unavailable", error); }
   }
   useEffect(() => () => { void audio.current?.close(); }, []);
-  useEffect(() => { if (autoCamera) void enableCamera(); }, []);
+  useEffect(() => {
+    if (!autoCamera) return;
+    const timer = window.setTimeout(() => { void enableCamera(); }, 350);
+    return () => window.clearTimeout(timer);
+  }, [autoCamera]);
 
   const fire = useCallback(() => {
     const now = performance.now();
