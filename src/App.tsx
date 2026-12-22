@@ -162,6 +162,21 @@ export function Game() {
           shin.position.set(0, -0.63, 0); leg.add(shin);
           box(leg, [0.22, 0.13, 0.36], boots, [0, -0.83, -0.07]);
         }
+        // Tactical loadout silhouette: backpack, shoulder straps, chest plates, belt pouches and knee guards.
+        box(g, [0.42,0.54,0.2], dark, [0,1.34,0.25]);
+        box(g, [0.3,0.2,0.08], armor, [0,1.62,0.34]);
+        for (const side of [-1,1]) {
+          const strap = box(g,[0.075,0.5,0.045],dark,[side*0.22,1.36,-0.305]);
+          strap.rotation.z=side*0.22;
+          box(g,[0.2,0.22,0.11],armor,[side*0.28,1.05,-0.25]);
+          box(g,[0.2,0.16,0.13],dark,[side*0.29,0.87,-0.25]);
+          box(g,[0.19,0.11,0.12],armor,[side*0.2,0.39,-0.015]);
+          const knee = new THREE.Mesh(new THREE.SphereGeometry(0.13,8,7),armor);
+          knee.position.set(side*0.2,0.37,-0.09); knee.scale.set(1,0.72,0.55); g.add(knee);
+        }
+        box(g,[0.16,0.12,0.05],accent,[0,0.9,-0.32]);
+        const radio = box(g,[0.12,0.22,0.09],dark,[-0.42,1.45,0.12]);
+        radio.rotation.z=-0.12;
         g.userData.limbs = limbPivots;
         box(g, [0.68, 0.13, 0.42], dark, [0, 0.91, -0.02]);
         box(g, [0.18, 0.18, 0.12], armor, [-0.31, 0.92, -0.08]);
