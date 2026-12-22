@@ -601,6 +601,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           disableAudio: true
         });
         nativeCameraActive.current = true;
+        const previewState = await CameraPreview.isCameraStarted();
+        if (!previewState.value) {
+          await CameraPreview.stop();
+          nativeCameraActive.current = false;
+          throw new Error("camera preview did not deliver its first frame");
+        }
         document.documentElement.style.backgroundColor = "transparent";
         document.body.style.backgroundColor = "transparent";
         const root = document.getElementById("root");
