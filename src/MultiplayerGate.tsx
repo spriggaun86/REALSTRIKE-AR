@@ -188,8 +188,8 @@ export default function MultiplayerGate() {
     <p style={{ color: "#a8bac5" }}>{room.mode === "duel" ? "1V1 DUEL" : room.mode === "survival" ? "SURVIVAL CO-OP" : "BATTLE ROYALE"} · {username}</p>
     <div style={{ fontSize: 34, letterSpacing: 8, fontWeight: 900, textAlign: "center", padding: 18, background: "#070c11", borderRadius: 12 }}>{room.room_code}</div>
     <p style={{ textAlign: "center", color: "#c5d4db" }}>{online} PLAYER{online === 1 ? "" : "S"} CONNECTED</p>
-    <p style={{ color: "#91a4af", fontSize: 12, lineHeight: 1.6 }}>1v1 room capacity is enforced by the database. Both players must be connected before the duel can launch. Live player movement and authoritative hit registration are still being integrated.</p>
-    <button style={action} disabled={busy || (room.mode === "duel" && online !== 2)} onClick={() => setLaunched(true)}>{room.mode === "duel" ? (online === 2 ? "ENTER 1V1 TEST RANGE" : "WAITING FOR OPPONENT") : "ENTER 3D RANGE"}</button>
+    <p style={{ color: "#91a4af", fontSize: 12, lineHeight: 1.6 }}>1v1 room capacity is enforced by the database. Both players can pair here. The arena is deliberately locked until real opponent rendering, synchronized movement and server-validated hits are complete; this prevents a fake 1v1 launch.</p>
+    <button style={action} disabled={busy || room.mode === "duel" || online !== 2 && room.mode !== "duel"} onClick={() => setLaunched(true)}>{room.mode === "duel" ? (online === 2 ? "PVP COMBAT IN DEVELOPMENT" : "WAITING FOR OPPONENT") : "ENTER 3D RANGE"}</button>
     <button style={{ ...action, background: "#293842" }} disabled={busy} onClick={() => void leaveRoom()}>LEAVE ROOM</button>
   </section></main>;
 
