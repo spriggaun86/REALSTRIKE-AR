@@ -24,7 +24,10 @@ export default function MultiplayerGate() {
   const channel = useRef<RealtimeChannel | null>(null);
 
   useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) setNotice("SESSION CHECK FAILED: " + error.message);
+      setSession(data.session);
+    }).catch(error => setNotice("SESSION CHECK FAILED: " + String(error)));
     const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
     return () => {
       data.subscription.unsubscribe();
@@ -41,11 +44,18 @@ export default function MultiplayerGate() {
     current
       .on("presence", { event: "sync" }, () => {
         const state = current.presenceState();
-        setOnline(Object.values(state).reduce((total, entries) => total + entries.length, 0));
+        const users = new Set<string>();
+        Object.values(state).flat().forEach((entry: any) => {
+          if (typeof entry?.user_id === "string") users.add(entry.user_id);
+        });
+        setOnline(users.size);
       })
-      .subscribe(async status => {
+      .subscribe(async (status, err) => {
         if (status === "SUBSCRIBED") {
-          await current.track({ user_id: session.user.id, joined_at: new Date().toISOString() });
+          const { error } = await current.track({ user_id: session.user.id, joined_at: new Date().toISOString() });
+          if (error) setNotice("LOBBY PRESENCE FAILED: " + error.message);
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          setNotice("LOBBY CONNECTION " + status + (err?.message ? ": " + err.message : ""));
         }
       });
     return () => {
@@ -57,62 +67,88 @@ export default function MultiplayerGate() {
   async function requestCode(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
-    setBusy(false);
-    if (error) setNotice("EMAIL SIGN-IN FAILED: " + error.message);
-    else { setSent(true); setNotice("6-DIGIT SIGN-IN CODE SENT TO YOUR EMAIL"); }
+    try {
+      const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
+      if (error) setNotice("EMAIL SIGN-IN FAILED: " + error.message);
+      else { setSent(true); setNotice("6-DIGIT SIGN-IN CODE SENT TO YOUR EMAIL"); }
+    } catch (error) {
+      setNotice("EMAIL SIGN-IN FAILED: " + String(error));
+    } finally { setBusy(false); }
   }
 
   async function verifyCode(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    const { data, error } = await supabase.auth.verifyOtp({ email: email.trim(), token: otp.trim(), type: "email" });
-    setBusy(false);
-    if (error) setNotice("CODE NOT ACCEPTED: " + error.message);
-    else { setSession(data.session); setNotice("AUTHENTICATED — ONLINE LOBBY READY"); }
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({ email: email.trim(), token: otp.trim(), type: "email" });
+      if (error) setNotice("CODE NOT ACCEPTED: " + error.message);
+      else { setSession(data.session); setNotice("AUTHENTICATED — ONLINE LOBBY READY"); }
+    } catch (error) {
+      setNotice("CODE VERIFICATION FAILED: " + String(error));
+    } finally { setBusy(false); }
   }
 
   async function createRoom() {
     if (!session?.user) return;
     setBusy(true);
-    const roomCode = Array.from(crypto.getRandomValues(new Uint8Array(6)), n => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n % 32]).join("");
-    const { data, error } = await supabase.from("game_rooms").insert({
-      room_code: roomCode, mode, host_user_id: session.user.id, max_players: 8
-    }).select("*").single();
-    if (error || !data) {
-      setNotice("ROOM CREATION FAILED: " + (error?.message ?? "unknown error"));
-      setBusy(false);
-      return;
-    }
-    const { error: joinError } = await supabase.from("room_players").insert({ room_id: data.id, user_id: session.user.id });
-    if (joinError) {
-      await supabase.from("game_rooms").delete().eq("id", data.id);
-      setNotice("ROOM JOIN FAILED: " + joinError.message);
-    } else {
+    try {
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const bytes = crypto.getRandomValues(new Uint8Array(6));
+      const roomCode = Array.from(bytes, n => alphabet[n % alphabet.length]).join("");
+      const { data, error } = await supabase.from("game_rooms").insert({
+        room_code: roomCode, mode, host_user_id: session.user.id, max_players: 8
+      }).select("id,room_code,mode,status,host_user_id,max_players").single();
+      if (error || !data) {
+        setNotice("ROOM CREATION FAILED" + (error?.code ? " [" + error.code + "]" : "") + ": " + (error?.message ?? "No room was returned."));
+        return;
+      }
+      const { error: joinError } = await supabase.from("room_players").insert({ room_id: data.id, user_id: session.user.id });
+      if (joinError) {
+        const cleanup = await supabase.from("game_rooms").delete().eq("id", data.id);
+        setNotice("ROOM MEMBERSHIP FAILED" + (joinError.code ? " [" + joinError.code + "]" : "") + ": " + joinError.message + (cleanup.error ? " · CLEANUP: " + cleanup.error.message : ""));
+        return;
+      }
       setRoom(data as Room);
       setNotice("ROOM CREATED — SHARE THE CODE WITH YOUR NEARBY PLAYERS");
-    }
-    setBusy(false);
+    } catch (error) {
+      setNotice("ROOM CREATION FAILED: " + String(error));
+    } finally { setBusy(false); }
   }
 
   async function joinRoom(event: FormEvent) {
     event.preventDefault();
     if (!session?.user) return;
     setBusy(true);
-    const { data, error } = await supabase.from("game_rooms").select("*")
-      .eq("room_code", code.trim().toUpperCase()).eq("status", "waiting").maybeSingle();
-    if (error || !data) {
-      setNotice("ROOM NOT FOUND OR MATCH ALREADY STARTED");
-      setBusy(false);
-      return;
-    }
-    const { error: joinError } = await supabase.from("room_players").insert({ room_id: data.id, user_id: session.user.id });
-    if (joinError) setNotice("COULD NOT JOIN: " + joinError.message);
-    else {
+    try {
+      const normalizedCode = code.replace(/[^A-Z0-9]/g, "").toUpperCase();
+      const { data, error } = await supabase.from("game_rooms").select("id,room_code,mode,status,host_user_id,max_players")
+        .eq("room_code", normalizedCode).eq("status", "waiting").maybeSingle();
+      if (error) {
+        setNotice("ROOM LOOKUP FAILED" + (error.code ? " [" + error.code + "]" : "") + ": " + error.message);
+        return;
+      }
+      if (!data) {
+        setNotice("ROOM NOT FOUND. CHECK THE 6-CHARACTER CODE OR ASK THE HOST TO CREATE A NEW ROOM.");
+        return;
+      }
+      const { data: existing, error: membershipError } = await supabase.from("room_players")
+        .select("room_id").eq("room_id", data.id).eq("user_id", session.user.id).maybeSingle();
+      if (membershipError) {
+        setNotice("ROOM MEMBERSHIP CHECK FAILED" + (membershipError.code ? " [" + membershipError.code + "]" : "") + ": " + membershipError.message);
+        return;
+      }
+      if (!existing) {
+        const { error: joinError } = await supabase.from("room_players").insert({ room_id: data.id, user_id: session.user.id });
+        if (joinError) {
+          setNotice("COULD NOT JOIN ROOM" + (joinError.code ? " [" + joinError.code + "]" : "") + ": " + joinError.message);
+          return;
+        }
+      }
       setRoom(data as Room);
-      setNotice("JOINED ROOM — WAITING FOR THE HOST");
-    }
-    setBusy(false);
+      setNotice(existing ? "YOU ARE ALREADY IN THIS ROOM" : "JOINED ROOM — WAITING FOR THE HOST");
+    } catch (error) {
+      setNotice("ROOM JOIN FAILED: " + String(error));
+    } finally { setBusy(false); }
   }
 
   async function leaveRoom() {
