@@ -700,7 +700,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         .filter(target => {
           if (target.userData.dead) return false;
           const distance = Math.hypot(camera.position.x - target.position.x, camera.position.z - target.position.z);
-          const range = target.userData.kind === "DRONE" ? 2.65 : 1.9;
+          const crowdRing = Math.floor(targets.current.indexOf(target) / 8);
+          const range = target.userData.kind === "DRONE" ? 2.85 : 2.05 + crowdRing * 0.72;
           return distance <= range && (target.userData.nextAttackAt ?? 0) <= now;
         })
         .sort((a, b) => a.position.distanceTo(camera.position) - b.position.distanceTo(camera.position));
