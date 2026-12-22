@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 const manifestPath = "android/app/src/main/AndroidManifest.xml";
@@ -6,7 +6,7 @@ let manifest = await readFile(manifestPath, "utf8");
 if (!manifest.includes("android.permission.CAMERA")) {
   manifest = manifest.replace(
     "</manifest>",
-    '    <uses-permission android:name="android.permission.CAMERA" />\n</manifest>'
+    '    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera.ar" android:required="false" />\n</manifest>'
   );
 }
 manifest = manifest.replace(/<activity\b/, '<activity android:screenOrientation="sensorLandscape"');
@@ -53,6 +53,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(RealStrikeARPlugin.class);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -81,3 +82,58 @@ public class MainActivity extends BridgeActivity {
     }
 }
 `);
+
+
+// Native ARCore camera + world tracking. SceneView renders the camera stream
+// underneath the transparent Capacitor WebView; Three.js consumes its matrices.
+const rootGradlePath = "android/build.gradle";
+let rootGradle = await readFile(rootGradlePath, "utf8");
+rootGradle = rootGradle.replace(/com\\.android\\.tools\\.build:gradle:[^'"]+/g, "com.android.tools.build:gradle:8.13.0");
+if (!rootGradle.includes("kotlin-gradle-plugin:2.1.0")) {
+  rootGradle = rootGradle.replace(
+    /dependencies \\{/,
+    "dependencies {\\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.0'"
+  );
+}
+await writeFile(rootGradlePath, rootGradle);
+
+const appGradlePath = "android/app/build.gradle";
+let appGradle = await readFile(appGradlePath, "utf8");
+if (!appGradle.includes("apply plugin: 'kotlin-android'")) {
+  appGradle = appGradle.replace(
+    "apply plugin: 'com.android.application'",
+    "apply plugin: 'com.android.application'\\napply plugin: 'kotlin-android'"
+  );
+}
+if (!appGradle.includes("sourceCompatibility JavaVersion.VERSION_21")) {
+  appGradle = appGradle.replace(
+    "android {",
+    "android {\\n    compileOptions {\\n        sourceCompatibility JavaVersion.VERSION_21\\n        targetCompatibility JavaVersion.VERSION_21\\n    }\\n    kotlinOptions { jvmTarget = '21' }"
+  );
+}
+if (!appGradle.includes("io.github.sceneview:arsceneview:2.3.0")) {
+  appGradle = appGradle.replace(
+    "dependencies {",
+    "dependencies {\\n    implementation 'io.github.sceneview:arsceneview:2.3.0'"
+  );
+}
+await writeFile(appGradlePath, appGradle);
+
+const wrapperPath = "android/gradle/wrapper/gradle-wrapper.properties";
+let wrapper = await readFile(wrapperPath, "utf8");
+wrapper = wrapper.replace(/distributionUrl=.*\\n/, "distributionUrl=https\\\\://services.gradle.org/distributions/gradle-8.14.3-all.zip\\n");
+await writeFile(wrapperPath, wrapper);
+
+const variablesPath = "android/variables.gradle";
+let variables = await readFile(variablesPath, "utf8");
+variables = variables
+  .replace(/minSdkVersion = \\d+/, "minSdkVersion = 24")
+  .replace(/compileSdkVersion = \\d+/, "compileSdkVersion = 36")
+  .replace(/targetSdkVersion = \\d+/, "targetSdkVersion = 36");
+await writeFile(variablesPath, variables);
+
+const pluginSource = "native/android/RealStrikeARPlugin.kt";
+const pluginDestination = "android/app/src/main/java/com/realstrike/ar/RealStrikeARPlugin.kt";
+await mkdir(dirname(pluginDestination), { recursive: true });
+await copyFile(pluginSource, pluginDestination);
+console.log("Applied native ARCore/SceneView integration and Android toolchain.");
