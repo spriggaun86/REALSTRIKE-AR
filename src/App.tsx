@@ -135,7 +135,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         if (detector.lastStepAt > 0) {
           const interval = now - detector.lastStepAt;
           if (interval >= 280 && interval <= 1300) {
-            const estimatedSpeed = THREE.MathUtils.clamp((1000 / interval) * 0.62, 0, 3.2);
+            const estimatedSpeed = THREE.MathUtils.clamp((1000 / interval) * 0.72, 0, 3.2);
             detector.speed = detector.speed === 0 ? estimatedSpeed : detector.speed * 0.45 + estimatedSpeed * 0.55;
           }
         }
