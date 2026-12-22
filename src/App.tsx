@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { CameraPreview } from "@capacitor-community/camera-preview";
 
@@ -14,7 +15,7 @@ const WEAPONS: Record<Weapon, { damage: number; headshot: number; capacity: numb
   SNIPER: { damage: 75, headshot: 150, capacity: 5, cooldown: 850, label: "SNIPER RIFLE" }
 };
 
-export function Game({ onKill, playerCount = 1 }: { onKill?: (kind: string) => void; playerCount?: number } = {}) {
+export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKill?: (kind: string) => void; playerCount?: number; channel?: RealtimeChannel | null; playerId?: string } = {}) {
   const mount = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -51,6 +52,28 @@ export function Game({ onKill, playerCount = 1 }: { onKill?: (kind: string) => v
   const [aimPoint, setAimPoint] = useState({ x: 50, y: 50 });
   const [wave, setWave] = useState(1);
   const [kills, setKills] = useState(0);
+
+  useEffect(() => {
+    if (!channel || mode !== "survival") return;
+    const applyRemoteHit = (payload: { targetIndex?: number; damage?: number; playerId?: string }) => {
+      if (payload.playerId === playerId || !Number.isInteger(payload.targetIndex) || typeof payload.damage !== "number") return;
+      const target = targets.current[payload.targetIndex as number];
+      if (!target || target.userData.dead) return;
+      target.userData.hp -= Math.max(0, Math.min(200, payload.damage));
+      const ratio = Math.max(0, target.userData.hp / target.userData.maxHp);
+      if (target.userData.healthFill) {
+        target.userData.healthFill.scale.x = ratio;
+        target.userData.healthFill.position.x = -0.36 * (1 - ratio);
+      }
+      if (target.userData.hp <= 0) {
+        target.userData.dead = true;
+        target.visible = false;
+        if (targets.current.every(enemy => enemy.userData.dead)) setWave(value => value + 1);
+      }
+    };
+    channel.on("broadcast", { event: "pve_hit" }, message => applyRemoteHit(message.payload as { targetIndex?: number; damage?: number; playerId?: string }));
+    return () => { channel.off("broadcast", { event: "pve_hit" }); };
+  }, [channel, mode, playerId]);
 
   useEffect(() => {
     if (!navigator.geolocation) { setMovementState("GPS UNAVAILABLE"); return; }
@@ -659,6 +682,8 @@ export function Game({ onKill, playerCount = 1 }: { onKill?: (kind: string) => v
         hitNumberTimer.current = window.setTimeout(() => setHitNumber(null), 850);
       }
     }
+    const targetIndex = targets.current.indexOf(target);
+    if (channel && mode === "survival" && targetIndex >= 0) void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex, damage, playerId } });
     target.userData.hp -= damage;
     if (target.userData.healthFill) {
       const ratio = Math.max(0,target.userData.hp / target.userData.maxHp);
@@ -683,7 +708,7 @@ export function Game({ onKill, playerCount = 1 }: { onKill?: (kind: string) => v
     } else {
       setMessage(`${isHeadshot ? "HEADSHOT" : "BODY HIT"} — ${damage} DAMAGE · ${target.userData.hp} HP LEFT`);
     }
-  }, [ammo, weapon, mode, reloading, reserveAmmo, onKill]);
+  }, [ammo, weapon, mode, reloading, reserveAmmo, onKill, channel, playerId]);
 
   const joystickDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -725,6 +750,8 @@ export function Game({ onKill, playerCount = 1 }: { onKill?: (kind: string) => v
       targets.current.forEach(target => {
         if (target.userData.dead) return;
         if (target.position.distanceTo(blastPoint) < 3.2) {
+          const targetIndex = targets.current.indexOf(target);
+          if (channel && mode === "survival" && targetIndex >= 0) void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex, damage: 80, playerId } });
           target.userData.hp -= 80;
           if (target.userData.healthFill) {
             const ratio = Math.max(0,target.userData.hp / target.userData.maxHp);
