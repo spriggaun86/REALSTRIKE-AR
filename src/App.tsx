@@ -419,7 +419,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         (target.userData.mixer as THREE.AnimationMixer | undefined)?.update(delta);
         const motion = stepEnemyAI(target, camera.position, delta, now, index);
         if (target.userData.kind !== "DRONE") {
-          setZombieMotion(target, motion.moving ? "walk" : "attack");
+          const enemyMotion = motion.distance <= 1.62 ? "attack" : motion.moving ? (motion.distance < 4.2 ? "run" : "walk") : "idle";
+          setZombieMotion(target, enemyMotion);
           const limbs = target.userData.limbs as THREE.Group[] | undefined;
           limbs?.forEach((limb, limbIndex) => {
             const phase = now * (motion.moving ? 8.5 : 3.2) + index + limbIndex * Math.PI;
