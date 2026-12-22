@@ -21,10 +21,10 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Install web dependencies
         run: npm install
       - name: Build web game
@@ -58,8 +58,8 @@ jobs:
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           unzip -t "$APK"
-          $ANDROID_HOME/build-tools/34.0.0/aapt dump badging "$APK" | head -n 8
-          $ANDROID_HOME/build-tools/34.0.0/apksigner verify --verbose "$APK"
+          $ANDROID_HOME/build-tools/36.0.0/aapt dump badging "$APK" | head -n 8
+          $ANDROID_HOME/build-tools/36.0.0/apksigner verify --verbose "$APK"
       - name: Prepare public APK download
         run: |
           mkdir -p dist/download
