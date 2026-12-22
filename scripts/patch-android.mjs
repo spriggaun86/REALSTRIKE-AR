@@ -105,11 +105,19 @@ if (!appGradle.includes("apply plugin: 'kotlin-android'")) {
     "apply plugin: 'com.android.application'\napply plugin: 'kotlin-android'"
   );
 }
-if (!appGradle.includes("sourceCompatibility JavaVersion.VERSION_21")) {
+if (appGradle.includes("compileOptions {")) {
+  appGradle = appGradle.replace(
+    /compileOptions \\{[\\s\\S]*?\\}/,
+    "compileOptions {\\n        sourceCompatibility JavaVersion.VERSION_21\\n        targetCompatibility JavaVersion.VERSION_21\\n    }"
+  );
+} else {
   appGradle = appGradle.replace(
     "android {",
-    "android {\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_21\n        targetCompatibility JavaVersion.VERSION_21\n    }\n    kotlinOptions { jvmTarget = '21' }"
+    "android {\\n    compileOptions {\\n        sourceCompatibility JavaVersion.VERSION_21\\n        targetCompatibility JavaVersion.VERSION_21\\n    }"
   );
+}
+if (!appGradle.includes("kotlinOptions")) {
+  appGradle = appGradle.replace("android {", "android {\\n    kotlinOptions { jvmTarget = '21' }");
 }
 if (!appGradle.includes("io.github.sceneview:arsceneview:2.3.0")) {
   appGradle = appGradle.replace(
