@@ -491,7 +491,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     gridMaterials.forEach(m => { (m as THREE.Material & { transparent?: boolean; opacity?: number }).transparent = true; (m as THREE.Material & { opacity?: number }).opacity = 0.28; });
     scene.add(grid);
     floor.name = "range-floor"; grid.name = "range-grid";
-    spawnTargets(scene, mode === "survival" ? Math.min(5 + (playerCount - 1) * 2, enemyLimit) : 0);
+    spawnTargetsRef.current?.(scene, mode === "survival" ? Math.min(5 + (playerCount - 1) * 2, enemyLimit) : 0);
     ammoPickups.current = [];
     const pickupMat = new THREE.MeshStandardMaterial({ color: 0xd9a83f, metalness: 0.55, roughness: 0.38, emissive: 0x5a3508, emissiveIntensity: 0.5 });
     const pickupDark = new THREE.MeshStandardMaterial({ color: 0x17232b, metalness: 0.25, roughness: 0.7 });
@@ -683,7 +683,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       targets.current = [];
       ammoPickups.current = [];
     };
-  }, [spawnTargets, playerCount, lowPowerDevice, enemyLimit]);
+  // Not spawnTargets: it changes with each wave and model load, and rebuilding the
+  // scene would leave the held gun attached to the discarded camera.
+  }, [playerCount, lowPowerDevice, enemyLimit]);
 
   // Native ARCore supplies the real camera pose and projection. Three.js uses
   // those exact matrices so enemies stay anchored in the tracked room.
