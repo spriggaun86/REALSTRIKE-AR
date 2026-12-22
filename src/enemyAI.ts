@@ -5,7 +5,7 @@ import * as THREE from "three";
  * The player is the camera rig. Enemies close distance, face the player, and
  * stop at a readable melee range instead of remaining as stationary targets.
  */
-export type EnemyStep = { distance: number; moving: boolean };
+export type EnemyStep = { distance: number; moving: boolean; motion: "idle" | "walk" | "run" | "attack" };
 
 export function stepEnemyAI(
   enemy: THREE.Group,
@@ -14,7 +14,7 @@ export function stepEnemyAI(
   elapsedSeconds: number,
   index: number
 ): EnemyStep {
-  if (enemy.userData.dead) return { distance: Infinity, moving: false };
+  if (enemy.userData.dead) return { distance: Infinity, moving: false, motion: "idle" };
 
   const dx = playerPosition.x - enemy.position.x;
   const dz = playerPosition.z - enemy.position.z;
@@ -39,10 +39,10 @@ export function stepEnemyAI(
   if (isDrone) {
     enemy.position.y = groundY + 0.9 + Math.sin(elapsedSeconds * 2.5 + index) * 0.12;
   } else {
-    const gait = moving ? 8.5 : 3.2;
+    const gait = motion === "run" ? 12 : moving ? 8.5 : 3.2;
     const amplitude = moving ? 0.045 : 0.012;
     enemy.position.y = groundY + Math.abs(Math.sin(elapsedSeconds * gait + index)) * amplitude;
   }
 
-  return { distance, moving };
+  return { distance, moving, motion };
 }
