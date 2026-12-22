@@ -46,3 +46,14 @@
 .match-app .match-controls .ammo-row{display:flex;gap:6px;padding:3px 6px;white-space:nowrap}
 .match-app .match-arena .bottom-hud{bottom:58px;width:auto;max-width:48vw;white-space:nowrap;overflow:hidden}
 @media(orientation:portrait){.match-app .match-controls{max-width:96vw;flex-wrap:wrap;justify-content:center}}
+
+.rs-gun.customizing{outline:2px solid #55d6c1;outline-offset:-4px}
+.rs-customizer{display:grid;grid-template-columns:minmax(190px,.75fr) 2fr;align-items:center;gap:16px;padding:12px 16px;border:1px solid #ffffff28;background:linear-gradient(110deg,#162231,#0b111b)}
+.rs-customizer-heading{display:flex;flex-direction:column;gap:4px}
+.rs-customizer-heading span{font-size:9px;letter-spacing:2px;color:#55d6c1;font-weight:900}
+.rs-customizer-heading strong{font-size:17px;letter-spacing:1px}
+.rs-customizer-heading small{font-size:8px;letter-spacing:1px;color:#91a0b4}
+.rs-attachment-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.rs-attachment-grid label{display:flex;flex-direction:column;gap:5px;font-size:8px;letter-spacing:1.4px;color:#aeb9c8;font-weight:900}
+.rs-attachment-grid select{width:100%;min-width:0;background:#080e18;border:1px solid #ffffff38;color:#f3f6fa;padding:9px 8px;font:inherit;font-size:10px;letter-spacing:.5px}
+@media(orientation:portrait){.rs-customizer{grid-template-columns:1fr;gap:10px}.rs-attachment-grid{grid-template-columns:1fr 1fr}.rs-customizer-heading strong{font-size:14px}}
