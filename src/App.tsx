@@ -783,6 +783,13 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (root) root.style.backgroundColor = "transparent";
     const camera = cameraRef.current;
     if (camera) {
+      camera.matrixAutoUpdate = true;
+      camera.position.set(0, 1.55, 6);
+      camera.rotation.set(0, 0, 0);
+      camera.fov = 65;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);
+      delete camera.userData.arProjection;
       deviceOrientationControls.current?.disconnect();
       deviceOrientationControls.current = new DeviceOrientationControls(camera);
       deviceOrientationControls.current.connect();
