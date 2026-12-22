@@ -646,14 +646,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     try {
       const ctx = (audio.current ??= new AudioContext());
       void ctx.resume();
-      const length = WEAPONS[kind].auto ? 0.09 : WEAPONS[kind].capacity <= 8 ? 0.45 : 0.18;
+      const length = getWeaponStats(kind).auto ? 0.09 : getWeaponStats(kind).capacity <= 8 ? 0.45 : 0.18;
       const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 3);
       const source = ctx.createBufferSource();
       const filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.value = WEAPONS[kind].capacity <= 8 ? 1300 : 2600;
+      filter.frequency.value = getWeaponStats(kind).capacity <= 8 ? 1300 : 2600;
       source.buffer = buffer;
       source.connect(filter).connect(ctx.destination);
       source.start();
@@ -904,7 +904,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         <button className={mode === "survival" ? "active" : ""} onClick={() => changeMode("survival")}>SURVIVAL</button>
         <button className={mode === "battle" ? "active" : ""} onClick={() => changeMode("battle")}>BATTLE ROYALE</button>
       </div>
-      <div className="weapon-row match-weapon-row">{loadout.map((w, i) => <button key={w} onClick={() => selectWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {WEAPONS[w].label}<small>{WEAPONS[w].damage} BODY / {WEAPONS[w].headshot} HEAD</small></button>)}</div>
+      <div className="weapon-row match-weapon-row">{loadout.map((w, i) => <button key={w} onClick={() => selectWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {getWeaponStats(w).label}<small>{getWeaponStats(w).damage} BODY / {getWeaponStats(w).headshot} HEAD</small></button>)}</div>
       <div className={reloading ? "ammo-row match-ammo-row is-reloading" : "ammo-row match-ammo-row"}><span>{getWeaponStats(weapon).label}</span><strong>{ammo} / {getWeaponStats(weapon).capacity}</strong><small className="reserve-count">+{reserveAmmo}</small><button className="reload" onClick={reload} disabled={reloading || ammo >= getWeaponStats(weapon).capacity || reserveAmmo <= 0}>{reloading ? "RELOADING..." : "RELOAD"}</button></div>
       <div className="action-row match-action-row"><button className="secondary" onClick={toggleCamera}>{cameraOn ? "TURN CAMERA OFF" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
       {hp <= 0 && <button className="restart" onClick={() => changeMode(mode)}>RESTART {mode === "survival" ? "SURVIVAL" : "BATTLE ROYALE"}</button>}
