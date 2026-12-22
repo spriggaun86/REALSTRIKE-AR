@@ -124,6 +124,7 @@ export function Game() {
         const armor = mat(rival ? 0x465a6a : 0x354438, 0.52, 0.28);
         const dark = mat(0x182127, 0.68, 0.18);
         const boots = mat(0x171c20);
+        const accent = mat(0x9c252b, 0.5, 0.42);
         const eye = new THREE.MeshStandardMaterial({ color: rival ? 0x63c7ff : 0xff4b2d, emissive: rival ? 0x1477bb : 0xb51b0a, emissiveIntensity: 1.4 });
         // Torso, rigged shoulders, pelvis and layered field gear.
         const torso = box(g, [0.72, 0.82, 0.38], cloth, [0, 1.27, 0]);
