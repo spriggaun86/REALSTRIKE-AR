@@ -21,7 +21,7 @@ export function Game() {
   const nativeCameraActive = useRef(false);
   const targets = useRef<Target[]>([]);
   const ammoPickups = useRef<THREE.Group[]>([]);
-  const [reserveAmmo, setReserveAmmo] = useState(WEAPONS.PISTOL.capacity * 4);
+  const [reserveAmmo, setReserveAmmo] = useState(120);
   const [reloading, setReloading] = useState(false);
   const reloadTimer = useRef<number | null>(null);
   const raycaster = useRef(new THREE.Raycaster());
@@ -252,7 +252,7 @@ export function Game() {
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.012, 0.37), pickupMat);
       stripe.position.y = 0.16;
       cache.add(caseMesh, lid, stripe);
-      cache.position.set((i % 3 - 1) * 2.2, 0.2, -2.6 - Math.floor(i / 3) * 3.2);
+      cache.position.set((Math.random() - 0.5) * 8, 0.2, -2.2 - Math.random() * 8);
       cache.userData.pickupRoot = cache;
       scene.add(cache);
       ammoPickups.current.push(cache);
@@ -273,6 +273,10 @@ export function Game() {
           pickup.visible = false;
           setReserveAmmo(value => value + 18);
           setMessage("AMMO CACHE COLLECTED — +18 RESERVE ROUNDS");
+          window.setTimeout(() => {
+            pickup.position.set((Math.random() - 0.5) * 8, 0.2, -2.2 - Math.random() * 8);
+            pickup.visible = true;
+          }, 9000);
         }
       }
     };
@@ -331,7 +335,6 @@ export function Game() {
 
   useEffect(() => {
     setAmmo(WEAPONS[weapon].capacity);
-    setReserveAmmo(WEAPONS[weapon].capacity * 4);
     setReloading(false);
   }, [weapon]);
 
