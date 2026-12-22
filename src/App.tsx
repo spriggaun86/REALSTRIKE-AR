@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
 import { addDrone, addZombie, loadDrone, loadZombies, setDroneMotion, setZombieMotion } from "./zombies";
+import { muzzlePosition, setupGunLighting, shotEffects } from "./gunfx";
+import { buildSoldier, walkSoldier } from "./soldier";
 import { stepEnemyAI } from "./enemyAI";
 import { DEFAULT_LOADOUT, getWeaponStats, loadArms, loadGun, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -439,11 +441,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     muzzleFlash.position.set(0.22, -0.16, -0.68);
     camera.add(muzzleFlash);
     muzzleFlashRef.current = muzzleFlash;
-    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "high-performance", stencil: false, depth: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance", stencil: false, depth: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.setSize(mount.current.clientWidth, mount.current.clientHeight);
     camera.fov = 65;
     camera.updateProjectionMatrix();
+    setupGunLighting(renderer, scene);
     renderer.domElement.style.touchAction = "none";
     mount.current.appendChild(renderer.domElement);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x344455, 2));
@@ -576,6 +579,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       remotePlayers.current.forEach(avatar => {
         avatar.position.x = THREE.MathUtils.damp(avatar.position.x, avatar.userData.targetX ?? 0, 7, delta);
         avatar.position.z = THREE.MathUtils.damp(avatar.position.z, avatar.userData.targetZ ?? 6, 7, delta);
+        walkSoldier(avatar, now);
       });
       targets.current.forEach((target, index) => {
         const mixer = target.userData.mixer as THREE.AnimationMixer | undefined;
@@ -709,23 +713,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       if (!scene || !localGps.current) return;
       let avatar = remotePlayers.current.get(payload.playerId);
       if (!avatar) {
-        avatar = new THREE.Group();
-        const uniform = new THREE.MeshStandardMaterial({ color: 0x3b91b8, roughness: 0.8 });
-        const dark = new THREE.MeshStandardMaterial({ color: 0x17232b, roughness: 0.9 });
-        const skin = new THREE.MeshStandardMaterial({ color: 0xb98c70, roughness: 0.9 });
-        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.85, 0.34), uniform);
-        torso.position.y = 1.25;
-        torso.userData.remotePlayerId = payload.playerId;
-        torso.userData.hitZone = "body";
-        avatar.add(torso);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), skin);
-        head.position.y = 1.86;
-        head.userData.remotePlayerId = payload.playerId;
-        head.userData.hitZone = "head";
-        avatar.add(head);
-        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 0.18), dark);
-        pack.position.set(0, 1.3, 0.24);
-        avatar.add(pack);
+        avatar = buildSoldier(payload.playerId);
         avatar.userData.playerId = payload.playerId;
         avatar.userData.targetX = 0;
         avatar.userData.targetZ = 6;
@@ -1108,31 +1096,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const playerHit = playerHits[0];
     const playerHitFirst = !!playerHit && (!hits[0] || playerHit.distance < hits[0].distance);
     const firstHit = playerHitFirst ? playerHit : hits[0];
-    const tracerStart = new THREE.Vector3();
-    if (weaponView.current) weaponView.current.getWorldPosition(tracerStart);
-    else camera.getWorldPosition(tracerStart);
-    const tracerEnd = firstHit?.point.clone() ?? camera.position.clone().addScaledVector(raycaster.current.ray.direction, 22);
-    const tracerGeometry = new THREE.BufferGeometry().setFromPoints([tracerStart, tracerEnd]);
-    const tracerMaterial = new THREE.LineBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.88 });
-    const tracer = new THREE.Line(tracerGeometry, tracerMaterial);
-    scene.add(tracer);
-    window.setTimeout(() => {
-      scene.remove(tracer);
-      tracerGeometry.dispose();
-      tracerMaterial.dispose();
-    }, 72);
-    if (firstHit) {
-      const impactGeometry = new THREE.SphereGeometry(0.055, 7, 6);
-      const impactMaterial = new THREE.MeshBasicMaterial({ color: 0xffa94f });
-      const impact = new THREE.Mesh(impactGeometry, impactMaterial);
-      impact.position.copy(firstHit.point);
-      scene.add(impact);
-      window.setTimeout(() => {
-        scene.remove(impact);
-        impactGeometry.dispose();
-        impactMaterial.dispose();
-      }, 115);
-    }
+    const muzzle = weaponView.current ? muzzlePosition(weaponView.current, camera) : camera.getWorldPosition(new THREE.Vector3());
+    const shotEnd = firstHit?.point.clone() ?? camera.position.clone().addScaledVector(raycaster.current.ray.direction, 22);
+    shotEffects(scene, camera, muzzle, shotEnd, !!firstHit);
     if (playerHitFirst && playerHit) {
       const victimId = String(playerHit.object.userData.remotePlayerId);
       const isHeadshot = playerHit.object.userData.hitZone === "head";

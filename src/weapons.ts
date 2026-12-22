@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { finishGun, setupGunLighting } from "./gunfx";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 
@@ -67,6 +68,7 @@ export async function loadGun(weapon: Weapon, length: number): Promise<THREE.Gro
     cache.set(weapon, source);
   }
   const model = (await source).clone(true);
+  finishGun(model);
   model.rotation.y = Math.PI;
   const bounds = new THREE.Box3().setFromObject(model);
   const size = bounds.getSize(new THREE.Vector3());
@@ -74,6 +76,7 @@ export async function loadGun(weapon: Weapon, length: number): Promise<THREE.Gro
   model.scale.multiplyScalar(scale);
   model.position.sub(bounds.getCenter(new THREE.Vector3()).multiplyScalar(scale));
   const holder = new THREE.Group();
+  holder.name = "held-gun";
   holder.add(model);
   const fittedSize = size.multiplyScalar(scale);
   const fitted = getWeaponAttachments(weapon);
@@ -132,10 +135,13 @@ export async function renderThumbnails(): Promise<Partial<Record<Weapon, string>
   const camera = new THREE.OrthographicCamera(-1, 1, 0.5, -0.5, 0.1, 10);
   camera.position.set(3, 0, 0);
   camera.lookAt(0, 0, 0);
+  const studio = new THREE.Scene();
+  setupGunLighting(renderer, studio);
   const images: Partial<Record<Weapon, string>> = {};
   try {
     for (const weapon of ALL_WEAPONS) {
       const scene = new THREE.Scene();
+      scene.environment = studio.environment;
       scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, 3));
       scene.add(await loadGun(weapon, 1.75));
       renderer.render(scene, camera);
