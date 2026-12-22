@@ -191,3 +191,5 @@
 .match-arena .damage-number.headshot strong{color:#ffe36e;font-size:clamp(27px,4vw,44px);text-shadow:0 2px 5px #000,0 0 15px #ff9f24}
 .match-arena .damage-number.headshot small{color:#ffe36e}
 @keyframes damage-number-rise{0%{opacity:0;translate:0 8px;scale:.72}12%{opacity:1;scale:1.08}100%{opacity:0;translate:0 -58px;scale:.92}}
+
+.native-camera-live .camera{display:none!important}
