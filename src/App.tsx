@@ -23,6 +23,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const targetCountRef = useRef(0);
   const spawnTargetsRef = useRef<((scene: THREE.Scene, count: number) => void) | null>(null);
   const nativeFrameListener = useRef<{ remove: () => Promise<void> } | null>(null);
+  const nativeTrackingListener = useRef<{ remove: () => Promise<void> } | null>(null);
   const targets = useRef<Target[]>([]);
   const ammoPickups = useRef<THREE.Group[]>([]);
   const [reserveAmmo, setReserveAmmo] = useState(120);
@@ -499,10 +500,19 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       console.error("[realstrike] native AR frame listener failed", error);
       setMessage("AR TRACKING BRIDGE FAILED");
     });
+    void NativeAR.addListener("trackingChanged", event => {
+      if (event.state === "ready") setMessage("AR WORLD TRACKING LOCKED — ENEMIES IN YOUR SPACE");
+      else setMessage("AR TRACKING — " + event.message.toUpperCase());
+    }).then(handle => {
+      if (disposed) void handle.remove();
+      else nativeTrackingListener.current = handle;
+    }).catch(error => console.warn("[realstrike] tracking status listener failed", error));
     return () => {
       disposed = true;
       void nativeFrameListener.current?.remove();
+      void nativeTrackingListener.current?.remove();
       nativeFrameListener.current = null;
+      nativeTrackingListener.current = null;
     };
   }, []);
 
