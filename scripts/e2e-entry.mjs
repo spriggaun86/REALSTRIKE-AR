@@ -119,15 +119,15 @@ try {
     assert.ok(await page.locator(".match-controls .weapon.selected").filter({ hasText: "WARDEN ASSAULT RIFLE" }).isVisible());
     assert.deepEqual(errors, []);
 
-    // Camera is tested last because the survival mode correctly continues
-    // attacking a stationary player during the longer UI smoke test.
-    const cameraButton = page.locator(".match-controls .action-row .secondary");
-    await cameraButton.evaluate(el => el.click());
-    await page.getByText(/CAMERA ACTIVE|CAMERA FAILED/).waitFor({ timeout: 8000 });
-    const cameraStatus = await page.locator(".bottom-hud span").first().textContent();
-    assert.match(cameraStatus ?? "", /CAMERA ACTIVE/, "camera activation failed: " + cameraStatus);
-    await cameraButton.evaluate(el => el.click());
-    await page.getByText(/CAMERA OFF/).waitFor({ timeout: 5000 });
+    // The room requests auto-camera; verify that the real touch HUD toggle
+    // can turn it off and back on after the browser grants camera permission.
+    const cameraButton = page.locator(".touch-btn.camera");
+    await cameraButton.waitFor({ state: "visible" });
+    await page.locator(".touch-btn.camera.active").waitFor({ timeout: 12000 });
+    await cameraButton.click();
+    await page.locator(".touch-btn.camera:not(.active)").waitFor();
+    await cameraButton.click();
+    await page.locator(".touch-btn.camera.active").waitFor({ timeout: 8000 });
     await page.getByRole("button", { name: "Leave match" }).click();
     await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
   });
