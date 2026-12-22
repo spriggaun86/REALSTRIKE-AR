@@ -21,20 +21,13 @@ async function loadClip(loader: GLTFLoader, file: string, name: string) {
 
 export function loadZombies() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  // The zombie GLBs already contain authored Idle, Walk, Punch, ReceiveHit
+  // and Defeat clips. Keep those clips: replacing them with generic gestures
+  // removed the actual combat and death animations from the shipped models.
   return (loading ??= Promise.all([
     loader.loadAsync(ZOMBIE_ASSET + "zombie-male.glb"),
-    loader.loadAsync(ZOMBIE_ASSET + "zombie-female.glb"),
-    loadClip(loader, "m_idle_neutral_01.glb", "idle"),
-    loadClip(loader, "m_walk_neutral_01.glb", "walk"),
-    loadClip(loader, "m_run_neutral_01.glb", "run"),
-    loadClip(loader, "m_gestic_talk_neutral_01.glb", "attack"),
-    loadClip(loader, "f_idle_neutral_01.glb", "idle"),
-    loadClip(loader, "f_walk_neutral_01.glb", "walk"),
-    loadClip(loader, "f_run_neutral_01.glb", "run"),
-    loadClip(loader, "f_gestic_talk_neutral_01.glb", "attack")
-  ] as const).then(([male, female, mIdle, mWalk, mRun, mAttack, fIdle, fWalk, fRun, fAttack]) => {
-    male.animations = [mIdle, mWalk, mRun, mAttack];
-    female.animations = [fIdle, fWalk, fRun, fAttack];
+    loader.loadAsync(ZOMBIE_ASSET + "zombie-female.glb")
+  ]).then(([male, female]) => {
     loaded.push(male, female);
   }).catch(error => {
     loading = null;
@@ -80,18 +73,23 @@ export function addZombie(group: THREE.Group, index: number): boolean {
   hitBox(0.75, 0.9, 1.65, "head");
 
   const mixer = new THREE.AnimationMixer(model);
-  const idleClip = gltf.animations.find(animation => /idle|stand/i.test(animation.name));
-  const walkClip = gltf.animations.find(animation => /walk|move|shamble/i.test(animation.name));
-  const runClip = gltf.animations.find(animation => /run/i.test(animation.name));
-  const attackClip = gltf.animations.find(animation => /attack|bite|slash|combat|punch|gestic/i.test(animation.name));
+  const findClip = (pattern: RegExp) => gltf.animations.find(animation => pattern.test(animation.name));
+  const idleClip = findClip(/idle|stand/i);
+  const walkClip = findClip(/walk|move|shamble/i);
+  const runClip = findClip(/run/i);
+  const attackClip = findClip(/attack|bite|slash|combat|punch/i);
+  const hitClip = findClip(/receive.?hit|hit.?react|damage/i);
+  const deathClip = findClip(/defeat|death|die/i);
   const idleAction = idleClip ? mixer.clipAction(idleClip) : null;
   const walkAction = walkClip ? mixer.clipAction(walkClip) : null;
   const runAction = runClip ? mixer.clipAction(runClip) : walkAction;
-  const attackAction = attackClip ? mixer.clipAction(attackClip) : runAction;
+  const attackAction = attackClip ? mixer.clipAction(attackClip) : walkAction;
+  const hitAction = hitClip ? mixer.clipAction(hitClip) : null;
+  const deathAction = deathClip ? mixer.clipAction(deathClip) : null;
   const initialAction = idleAction ?? walkAction ?? runAction ?? attackAction;
   if (initialAction) initialAction.startAt(-index * 0.4).play();
   group.userData.mixer = mixer;
-  group.userData.enemyActions = { idle: idleAction, walk: walkAction, run: runAction, attack: attackAction };
+  group.userData.enemyActions = { idle: idleAction, walk: walkAction, run: runAction, attack: attackAction, hit: hitAction, death: deathAction };
   group.userData.activeEnemyAction = initialAction;
   group.userData.enemyMotion = "idle";
   return true;
@@ -133,17 +131,26 @@ export function addDrone(group: THREE.Group): boolean {
 }
 
 
-export type ZombieMotion = "idle" | "walk" | "run" | "attack";
+export type ZombieMotion = "idle" | "walk" | "run" | "attack" | "hit" | "death";
 
-/** Blend imported enemy animation clips when the model provides them. */
+/** Blend the zombie's authored locomotion and combat clips. Death clips play once and hold their final pose. */
 export function setZombieMotion(group: THREE.Group, motion: ZombieMotion) {
   const actions = group.userData.enemyActions as Partial<Record<ZombieMotion, THREE.AnimationAction | null>> | undefined;
   if (!actions) return;
-  const next = actions[motion] ?? actions.idle ?? actions.walk ?? actions.attack;
+  const next = actions[motion] ?? (motion === "death" ? null : actions.idle ?? actions.walk ?? actions.attack);
   const current = group.userData.activeEnemyAction as THREE.AnimationAction | null | undefined;
   if (!next || next === current) return;
-  current?.fadeOut(0.16);
-  next.reset().fadeIn(0.16).play();
+  current?.fadeOut(0.12);
+  next.reset();
+  if (motion === "death") {
+    next.setLoop(THREE.LoopOnce, 1);
+    next.clampWhenFinished = true;
+    group.userData.deathDuration = next.getClip().duration;
+  } else {
+    next.setLoop(THREE.LoopRepeat, Infinity);
+    next.clampWhenFinished = false;
+  }
+  next.fadeIn(0.12).play();
   group.userData.activeEnemyAction = next;
   group.userData.enemyMotion = motion;
 }
