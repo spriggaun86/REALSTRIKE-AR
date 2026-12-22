@@ -16,10 +16,15 @@ export function loadZombies() {
   // and Defeat clips. Keep those clips: replacing them with generic gestures
   // removed the actual combat and death animations from the shipped models.
   return (loading ??= Promise.all([
-    loader.loadAsync(ZOMBIE_ASSET + "zombie-male.glb"),
-    loader.loadAsync(ZOMBIE_ASSET + "zombie-female.glb")
-  ]).then(([male, female]) => {
-    loaded.push(male, female);
+    // These four rigged character GLBs are the character assets actually
+    // shipped in public/models. The former zombie-male/female paths did not
+    // exist, so every zombie spawn was skipped after the loader failed.
+    loader.loadAsync("./models/Skeleton_Minion.glb"),
+    loader.loadAsync("./models/Skeleton_Rogue.glb"),
+    loader.loadAsync("./models/Skeleton_Warrior.glb"),
+    loader.loadAsync("./models/Skeleton_Mage.glb")
+  ]).then(characters => {
+    loaded.push(...characters);
   }).catch(error => {
     loading = null;
     console.error("[realstrike] rigged zombie assets failed to load", error);
