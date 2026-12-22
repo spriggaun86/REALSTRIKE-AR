@@ -32,7 +32,7 @@ export function loadZombies() {
     loadClip(loader, "f_walk_neutral_01.glb", "walk"),
     loadClip(loader, "f_run_neutral_01.glb", "run"),
     loadClip(loader, "f_gestic_talk_neutral_01.glb", "attack")
-  ]).then(([male, female, mIdle, mWalk, mRun, mAttack, fIdle, fWalk, fRun, fAttack]) => {
+  ] as const).then(([male, female, mIdle, mWalk, mRun, mAttack, fIdle, fWalk, fRun, fAttack]) => {
     male.animations = [mIdle, mWalk, mRun, mAttack];
     female.animations = [fIdle, fWalk, fRun, fAttack];
     loaded.push(male, female);
@@ -106,7 +106,7 @@ export function loadDrone() {
 /** Adds the animated attack drone. Returns false until the model is ready. */
 export function addDrone(group: THREE.Group): boolean {
   if (!drone) return false;
-  const model = clone(drone.scene);
+  const model = cloneSkinned(drone.scene) as THREE.Group;
   const bounds = new THREE.Box3().setFromObject(drone.scene);
   const size = bounds.getSize(new THREE.Vector3());
   const scale = 1.1 / Math.max(size.x, size.y, size.z);
