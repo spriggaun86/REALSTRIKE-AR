@@ -552,32 +552,38 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         heldWeapon.position.x = THREE.MathUtils.damp(heldWeapon.position.x, targetX, 14, delta);
         heldWeapon.position.y = THREE.MathUtils.damp(heldWeapon.position.y, targetY, 14, delta);
         heldWeapon.position.z = THREE.MathUtils.damp(heldWeapon.position.z, targetZ, 14, delta) + weaponRecoil.current;
+        // Match the first-person rig to the same camera ray used by hit detection.
+        // This keeps the hands and muzzle tracking the actual reticle across screen sizes
+        // and custom ARCore projection matrices instead of using arbitrary rotation scales.
         const stickAimX = aimControlModeRef.current === "stick" ? aim.current.x : 0;
         const stickAimY = aimControlModeRef.current === "stick" ? aim.current.y : 0;
-        heldWeapon.rotation.x = THREE.MathUtils.damp(heldWeapon.rotation.x, (aiming ? -0.025 : 0.02) + stickAimY * 0.18, 14, delta) - weaponRecoil.current * 0.45;
-        heldWeapon.rotation.y = THREE.MathUtils.damp(heldWeapon.rotation.y, (aiming ? 0 : 0.02) + stickAimX * 0.24, 14, delta);
+        const projection = camera.projectionMatrix.elements;
+        const aimYaw = -Math.atan(stickAimX / Math.max(Math.abs(projection[0]), 0.001));
+        const aimPitch = Math.atan(stickAimY / Math.max(Math.abs(projection[5]), 0.001));
+        heldWeapon.rotation.x = THREE.MathUtils.damp(heldWeapon.rotation.x, (aiming ? -0.025 : 0.02) + aimPitch, 18, delta) - weaponRecoil.current * 0.45;
+        heldWeapon.rotation.y = THREE.MathUtils.damp(heldWeapon.rotation.y, (aiming ? 0 : 0.02) + aimYaw, 18, delta);
         const armRig = heldWeapon.getObjectByName("player-arms") as THREE.Group | undefined;
         const bones = armRig?.userData.bones as Record<string, THREE.Bone | undefined> | undefined;
         const rest = armRig?.userData.restRotations as Record<string, THREE.Euler> | undefined;
         if (bones && rest) {
           const blend = aimBlendRef.current;
           if (bones.rightUpperArm && rest.rightUpperArm) {
-            bones.rightUpperArm.rotation.x = rest.rightUpperArm.x - blend * 0.24 - stickAimY * 0.16 - weaponRecoil.current * 0.5;
-            bones.rightUpperArm.rotation.y = rest.rightUpperArm.y + blend * 0.08 + stickAimX * 0.22;
+            bones.rightUpperArm.rotation.x = rest.rightUpperArm.x - blend * 0.24 - weaponRecoil.current * 0.5;
+            bones.rightUpperArm.rotation.y = rest.rightUpperArm.y + blend * 0.08;
             bones.rightUpperArm.rotation.z = rest.rightUpperArm.z - blend * 0.12;
           }
           if (bones.leftUpperArm && rest.leftUpperArm) {
-            bones.leftUpperArm.rotation.x = rest.leftUpperArm.x - blend * 0.2 - stickAimY * 0.12 - weaponRecoil.current * 0.35;
-            bones.leftUpperArm.rotation.y = rest.leftUpperArm.y - blend * 0.06 + stickAimX * 0.18;
+            bones.leftUpperArm.rotation.x = rest.leftUpperArm.x - blend * 0.2 - weaponRecoil.current * 0.35;
+            bones.leftUpperArm.rotation.y = rest.leftUpperArm.y - blend * 0.06;
             bones.leftUpperArm.rotation.z = rest.leftUpperArm.z + blend * 0.14;
           }
           if (bones.rightWrist && rest.rightWrist) {
-            bones.rightWrist.rotation.x = rest.rightWrist.x - blend * 0.1 - stickAimY * 0.08 - weaponRecoil.current * 0.65;
-            bones.rightWrist.rotation.z = rest.rightWrist.z - blend * 0.05 - stickAimX * 0.08;
+            bones.rightWrist.rotation.x = rest.rightWrist.x - blend * 0.1 - weaponRecoil.current * 0.65;
+            bones.rightWrist.rotation.z = rest.rightWrist.z - blend * 0.05;
           }
           if (bones.leftWrist && rest.leftWrist) {
-            bones.leftWrist.rotation.x = rest.leftWrist.x - blend * 0.12 - stickAimY * 0.06 - weaponRecoil.current * 0.45;
-            bones.leftWrist.rotation.z = rest.leftWrist.z + blend * 0.06 + stickAimX * 0.07;
+            bones.leftWrist.rotation.x = rest.leftWrist.x - blend * 0.12 - weaponRecoil.current * 0.45;
+            bones.leftWrist.rotation.z = rest.leftWrist.z + blend * 0.06;
           }
         }
       }
