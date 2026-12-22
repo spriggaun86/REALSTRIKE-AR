@@ -230,9 +230,9 @@ export async function loadArms(): Promise<THREE.Group> {
   const bounds = new THREE.Box3().setFromObject(model);
   const size = bounds.getSize(new THREE.Vector3());
   const center = bounds.getCenter(new THREE.Vector3());
-  const scale = 0.78 / Math.max(size.x, 0.001);
+  const scale = 0.56 / Math.max(size.x, 0.001);
   model.scale.setScalar(scale);
-  model.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
+  model.position.set(-center.x * scale, -center.y * scale - 0.06, -center.z * scale);
   model.traverse(object => {
     if ((object as THREE.Mesh).isMesh) {
       const mesh = object as THREE.Mesh;
