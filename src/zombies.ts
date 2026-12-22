@@ -133,10 +133,11 @@ export function setZombieMotion(group: THREE.Group, motion: ZombieMotion) {
   if (!next || next === current) return;
   current?.fadeOut(0.12);
   next.reset();
-  if (motion === "death") {
+  if (motion === "death" || motion === "attack") {
     next.setLoop(THREE.LoopOnce, 1);
     next.clampWhenFinished = true;
-    group.userData.deathDuration = next.getClip().duration;
+    if (motion === "death") group.userData.deathDuration = next.getClip().duration;
+    if (motion === "attack") group.userData.attackDuration = next.getClip().duration;
   } else {
     next.setLoop(THREE.LoopRepeat, Infinity);
     next.clampWhenFinished = false;
