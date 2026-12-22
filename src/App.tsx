@@ -726,7 +726,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   useEffect(() => {
     if (!channel || !playerId) return;
     const updateRemote = (payload: { playerId?: string; latitude?: number; longitude?: number; heading?: number | null }) => {
-      if (!payload.playerId || payload.playerId === playerId || typeof payload.latitude !== "number" || typeof payload.longitude !== "number") return;
+      if (!payload.playerId || payload.playerId === playerId || processedEliminations.current.has(payload.playerId) ||
+          typeof payload.latitude !== "number" || typeof payload.longitude !== "number") return;
       const scene = sceneRef.current;
       if (!scene || !localGps.current) return;
       let avatar = remotePlayers.current.get(payload.playerId);
