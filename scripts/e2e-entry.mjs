@@ -5,7 +5,7 @@ import { preview } from "vite";
 import { chromium } from "playwright";
 
 const server = await preview({ preview: { port: 4173, strictPort: true } });
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
 const userId = "00000000-0000-4000-8000-000000000001";
 const user = { id: userId, aud: "authenticated", role: "authenticated", is_anonymous: true, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
 const token = [{ alg: "HS256", typ: "JWT" }, { sub: userId, exp: 4102444800 }, "test"].map(v => Buffer.from(JSON.stringify(v)).toString("base64url")).join(".");
@@ -123,7 +123,15 @@ try {
     assert.match(await ammo.textContent(), /30 \/ 30/);
 
     await page.waitForTimeout(2500);
+    const healthText = await page.locator(".health strong").textContent();
+    assert.ok(Number.parseInt(healthText ?? "0", 10) > 0, "the player must not be killed during the short HUD smoke test");
     await page.screenshot({ path: "shots/match.png" });
+
+    // Exercise the browser camera path with Chromium's fake camera.
+    await page.getByRole("button", { name: "ENABLE CAMERA" }).click();
+    await page.getByText(/CAMERA ACTIVE/).waitFor({ timeout: 8000 });
+    await page.getByRole("button", { name: "TURN CAMERA OFF" }).click();
+    await page.getByText(/CAMERA OFF/).waitFor({ timeout: 5000 });
     assert.deepEqual(errors, []);
     await page.getByRole("button", { name: "Leave match" }).click();
     await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
