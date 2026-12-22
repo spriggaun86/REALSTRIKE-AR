@@ -75,8 +75,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     }
     let active = true;
     setZombiesReady(false);
+    setMessage("LOADING SURVIVAL ASSETS — PREPARING THE WAVE");
     void Promise.all([loadZombies(), loadDrone()]).then(() => {
-      if (active) setZombiesReady(true);
+      if (active) {
+        setZombiesReady(true);
+        setMessage("SURVIVAL ASSETS READY — WAVE 01");
+      }
     }).catch(error => {
       console.error("[realstrike] required survival assets failed", error);
       if (active) {
