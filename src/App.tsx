@@ -698,6 +698,7 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
             target.visible = false;
             setScore(value => value + (target.userData.kind === "DRONE" ? 150 : target.userData.kind === "RIVAL" ? 200 : 100));
             setKills(value => value + 1);
+            onKill?.();
           }
         }
       });
