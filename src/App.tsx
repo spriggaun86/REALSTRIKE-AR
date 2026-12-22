@@ -4,7 +4,7 @@ import { addDrone, addZombie, loadDrone, loadZombies, setDroneMotion, setZombieM
 import { muzzlePosition, setupGunLighting, shotEffects } from "./gunfx";
 import { buildSoldier, walkSoldier } from "./soldier";
 import { stepEnemyAI } from "./enemyAI";
-import { DEFAULT_LOADOUT, getWeaponStats, loadGun, playGunAnimation, updateGunAnimations, type Weapon } from "./weapons";
+import { DEFAULT_LOADOUT, getWeaponStats, loadArms, loadGun, playGunAnimation, updateGunAnimations, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { CameraPreview } from "@capacitor-community/camera-preview";
@@ -801,11 +801,16 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     view.rotation.set(0.02, 0.02, 0);
     camera.add(view);
     weaponView.current = view;
+    // The supplied asset is a first-person arms-and-hands rig, not a full-body avatar.
+    // Keep it in the camera view so the existing aim pose drives its shoulder and wrist bones.
+    void loadArms().then(arms => {
+      view.add(arms);
+    }).catch(error => console.warn("[realstrike] first-person arms unavailable", error));
     const long = getWeaponStats(weapon).capacity <= 8 || weapon === "machinegun";
     void loadGun(weapon, weapon.startsWith("pistol") ? 0.3 : long ? 0.66 : 0.48)
       .then(gun => {
-        // Held directly in front of the camera, lower right. Parenting it to the arm
-        // rig's hand socket put it outside the view.
+        // Keep the detailed weapon in the visible lower-right camera position.
+        // It remains separate from the rig socket so the model cannot disappear off-screen.
         gun.position.set(0.19, -0.01, 0.08);
         view.add(gun);
       })
