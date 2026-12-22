@@ -85,7 +85,9 @@ export default function MultiplayerGate() {
         if (typeof entry?.user_id === "string") users.add(entry.user_id);
       });
       setOnline(users.size);
-    }).subscribe(async (status, err) => {
+    });
+    current.on("broadcast", { event: "match_start" }, () => setLaunched(true));
+    current.subscribe(async (status, err) => {
       if (status === "SUBSCRIBED") {
         const trackStatus = await current.track({ user_id: session.user.id, username, joined_at: new Date().toISOString() });
         if (trackStatus !== "ok") setNotice("LOBBY PRESENCE FAILED: " + trackStatus);
@@ -189,6 +191,33 @@ export default function MultiplayerGate() {
     finally { setBusy(false); }
   }
 
+  async function deployRoom() {
+    if (!room || !session?.user || !canDeploy || room.host_user_id !== session.user.id) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.from("game_rooms").update({ status: "in_progress" })
+        .eq("id", room.id).eq("status", "waiting");
+      if (error) {
+        setNotice("MATCH START FAILED: " + error.message);
+        return;
+      }
+      const sent = await channel.current?.send({
+        type: "broadcast",
+        event: "match_start",
+        payload: { hostId: session.user.id }
+      });
+      if (sent !== "ok") {
+        setNotice("MATCH START SIGNAL FAILED — CHECK CONNECTION");
+        return;
+      }
+      setLaunched(true);
+    } catch (error) {
+      setNotice("MATCH START FAILED: " + String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function leaveRoom() {
     if (!room || !session?.user) return;
     setBusy(true);
@@ -222,7 +251,7 @@ export default function MultiplayerGate() {
       <p>{online} / {room.max_players} CONNECTED</p>
       <div className="rs-row">
         <button className="rs-btn ghost" disabled={busy} onClick={() => void leaveRoom()}>LEAVE</button>
-        <button className="rs-btn" disabled={busy || !canDeploy} onClick={() => setLaunched(true)}>{roomOverCapacity ? "ROOM FULL — LEAVE" : canDeploy ? "DEPLOY" : "WAITING FOR PLAYERS"}</button>
+        <button className="rs-btn" disabled={busy || !canDeploy || room.host_user_id !== session?.user.id} onClick={() => void deployRoom()}>{roomOverCapacity ? "ROOM FULL — LEAVE" : room.host_user_id !== session?.user.id ? "WAITING FOR HOST" : canDeploy ? "DEPLOY" : "WAITING FOR PLAYERS"}</button>
       </div>
     </div>
   </main>;
