@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
-import { addDrone, addZombie, loadDrone, loadZombies, setZombieMotion } from "./zombies";
+import { addDrone, addZombie, loadDrone, loadZombies, setDroneMotion, setZombieMotion } from "./zombies";
 import { stepEnemyAI } from "./enemyAI";
 import { DEFAULT_LOADOUT, getWeaponStats, loadArms, loadGun, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -101,6 +101,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       } else if (target.userData.kind === "ZOMBIE") {
         target.userData.hitUntil = performance.now() / 1000 + 0.38;
         setZombieMotion(target, "hit");
+      } else if (target.userData.kind === "DRONE") {
+        target.userData.hitUntil = performance.now() / 1000 + 0.32;
+        setDroneMotion(target, "hit");
       }
     };
     channel.on("broadcast", { event: "pve_hit" }, message => applyRemoteHit(message.payload as { targetIndex?: number; damage?: number; playerId?: string }));
@@ -467,8 +470,11 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         }
         mixer?.update(delta);
         const motion = stepEnemyAI(target, camera.position, delta, now, index);
-        if (target.userData.kind !== "DRONE") {
-          const reactingToHit = (target.userData.hitUntil ?? 0) > now;
+        const reactingToHit = (target.userData.hitUntil ?? 0) > now;
+        if (target.userData.kind === "DRONE") {
+          const desiredDroneMotion = reactingToHit ? "hit" : motion.motion === "attack" ? "attack" : "idle";
+          if (target.userData.droneMotion !== desiredDroneMotion) setDroneMotion(target, desiredDroneMotion);
+        } else {
           setZombieMotion(target, reactingToHit ? "hit" : motion.motion);
           const limbs = target.userData.limbs as THREE.Group[] | undefined;
           limbs?.forEach((limb, limbIndex) => {
@@ -751,6 +757,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         const punchDuration = Number(attacker.userData.attackDuration) || 0.65;
         attacker.userData.attackAnimationUntil = now + Math.min(0.9, Math.max(0.35, punchDuration));
         setZombieMotion(attacker, "attack");
+      } else if (attacker.userData.kind === "DRONE") {
+        const strikeDuration = Number(attacker.userData.attackDuration) || 0.72;
+        attacker.userData.attackAnimationUntil = now + Math.min(0.95, Math.max(0.4, strikeDuration));
+        setDroneMotion(attacker, "attack");
       }
       playerHitCooldown.current = now + 0.82;
       const worldPos = attacker.position.clone();
@@ -1001,6 +1011,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         if (other.userData.hp > 0 && other.userData.kind === "ZOMBIE") {
           other.userData.hitUntil = performance.now() / 1000 + 0.38;
           setZombieMotion(other, "hit");
+        } else if (other.userData.hp > 0 && other.userData.kind === "DRONE") {
+          other.userData.hitUntil = performance.now() / 1000 + 0.32;
+          setDroneMotion(other, "hit");
         }
         if (channel && mode === "survival") void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex: targets.current.indexOf(other), damage: 80, playerId } });
         if (other.userData.hp <= 0) {
@@ -1019,6 +1032,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (target.userData.hp > 0 && target.userData.kind === "ZOMBIE") {
       target.userData.hitUntil = performance.now() / 1000 + 0.38;
       setZombieMotion(target, "hit");
+    } else if (target.userData.hp > 0 && target.userData.kind === "DRONE") {
+      target.userData.hitUntil = performance.now() / 1000 + 0.32;
+      setDroneMotion(target, "hit");
     }
     if (target.userData.healthFill) {
       const ratio = Math.max(0,target.userData.hp / target.userData.maxHp);
