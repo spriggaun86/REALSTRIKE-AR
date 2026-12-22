@@ -102,7 +102,7 @@ export default function MultiplayerGate() {
       const payload = message.payload as { hostId?: string };
       if (!payload.hostId || payload.hostId !== room.host_user_id) return;
       void supabase.from("game_rooms").select("status,host_user_id").eq("id", room.id).maybeSingle()
-        .then(({ data, error }) => {
+        .then(async ({ data, error }) => {
           if (!error && data?.status === "cancelled" && data.host_user_id === payload.hostId) {
             const { error: cleanupError } = await supabase.from("room_players")
               .delete().eq("room_id", room.id).eq("user_id", session.user.id);
