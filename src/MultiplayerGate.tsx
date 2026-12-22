@@ -184,7 +184,17 @@ export default function MultiplayerGate() {
         setNotice("ROOM MEMBERSHIP FAILED" + (joinError.code ? " [" + joinError.code + "]" : "") + ": " + joinError.message + (cleanup.error ? " · CLEANUP: " + cleanup.error.message : ""));
         return;
       }
-      setRoom(data as Room);
+      if (size === 1) {
+        const { data: startedRoom, error: startError } = await supabase.from("game_rooms")
+          .update({ status: "active" }).eq("id", data.id).eq("status", "waiting").select("id").maybeSingle();
+        if (startError || !startedRoom) {
+          await supabase.from("room_players").delete().eq("room_id", data.id).eq("user_id", session.user.id);
+          const cleanup = await supabase.from("game_rooms").delete().eq("id", data.id);
+          setNotice("SOLO MATCH START FAILED: " + (startError?.message ?? "ROOM COULD NOT BE ACTIVATED") + (cleanup.error ? " · CLEANUP: " + cleanup.error.message : ""));
+          return;
+        }
+      }
+      setRoom({ ...data, status: size === 1 ? "active" : data.status } as Room);
       if (size === 1) setLaunched(true);
       setNotice("ROOM CREATED — SHARE THE CODE WITH YOUR NEARBY PLAYERS");
     } catch (error) {
