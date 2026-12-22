@@ -171,8 +171,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         }
         const tail = box(g, [0.12, 0.12, 0.42], dark, [0, 1.18, 0.46]);
         tail.rotation.x = 0.25;
-      } else if (rival || !addZombie(g, i)) {
-        const skin = mat(rival ? 0x9b806c : 0x71816a);
+      } else if (rival) {
+        const skin = mat(0x9b806c);
         const cloth = mat(rival ? 0x283b4b : 0x3c5140);
         const armor = mat(rival ? 0x465a6a : 0x354438, 0.52, 0.28);
         const dark = mat(0x182127, 0.68, 0.18);
@@ -235,6 +235,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         box(g, [0.68, 0.13, 0.42], dark, [0, 0.91, -0.02]);
         box(g, [0.18, 0.18, 0.12], armor, [-0.31, 0.92, -0.08]);
         box(g, [0.18, 0.18, 0.12], armor, [0.31, 0.92, -0.08]);
+      } else if (!addZombie(g, i)) {
+        setMessage("RIGGED ZOMBIE ASSET NOT READY — MATCH CANNOT START");
+        continue;
       }
 
       // Visible in-world health bar above each enemy; excluded from hit testing.
