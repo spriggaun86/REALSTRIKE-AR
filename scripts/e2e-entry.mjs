@@ -100,13 +100,24 @@ try {
     await page.locator(".grenade-projectile").waitFor({ state: "hidden" });
 
     await page.getByRole("button", { name: /WARDEN ASSAULT RIFLE/ }).click();
+    // Wait for the weapon-change effect to update the HUD before firing.
+    await page.locator(".match-ammo-row > span").filter({ hasText: "WARDEN ASSAULT RIFLE" }).waitFor();
     assert.match(await ammo.textContent(), /\d+ \/ \d+/);
     const rifleAmmoBefore = await ammo.textContent();
     await page.locator(".touch-btn.shoot").click();
-    await page.waitForTimeout(250);
+    await page.waitForFunction(previous => {
+      const value = document.querySelector(".match-ammo-row strong")?.textContent ?? "";
+      return value !== previous;
+    }, rifleAmmoBefore);
     assert.notEqual(await ammo.textContent(), rifleAmmoBefore, "rifle firing consumes ammunition");
-    await page.getByRole("button", { name: "RELOAD" }).click();
-    await page.getByRole("button", { name: "RELOADING..." }).waitFor();
+    const reloadButton = page.locator(".match-ammo-row .reload");
+    await reloadButton.waitFor({ state: "visible" });
+    await page.waitForFunction(() => {
+      const button = document.querySelector(".match-ammo-row .reload");
+      return button instanceof HTMLButtonElement && !button.disabled;
+    });
+    await reloadButton.click();
+    await page.locator(".match-ammo-row.is-reloading").waitFor();
     await page.waitForTimeout(2100);
     assert.match(await ammo.textContent(), /30 \/ 30/);
 
