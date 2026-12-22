@@ -92,8 +92,13 @@ export function addZombie(group: THREE.Group, index: number): boolean {
 
 let drone: GLTF | null = null;
 export function loadDrone() {
-  return new GLTFLoader().loadAsync("./models/drone.glb").then(gltf => { drone = gltf; })
-    .catch(error => console.error("[realstrike] drone model failed to load", error));
+  return new GLTFLoader().loadAsync("./models/drone.glb").then(gltf => {
+    drone = gltf;
+  }).catch(error => {
+    drone = null;
+    console.error("[realstrike] required drone model failed to load", error);
+    throw error;
+  });
 }
 
 /** Adds the animated attack drone. Returns false until the model is ready. */
