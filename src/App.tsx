@@ -28,6 +28,8 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
   const raycaster = useRef(new THREE.Raycaster());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const damageTimeout = useRef<number | null>(null);
+  const incomingFlashTimer = useRef<number | null>(null);
+  const hitNumberTimer = useRef<number | null>(null);
   const aim = useRef(new THREE.Vector2(0, 0));
   const lastShot = useRef(0);
   const [aimMode, setAimMode] = useState(false);
@@ -41,6 +43,8 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
   const [cameraOn, setCameraOn] = useState(false);
   const [hp, setHp] = useState(100);
   const [damageArrow, setDamageArrow] = useState<DamageArrow | null>(null);
+  const [incomingFlash, setIncomingFlash] = useState(false);
+  const [hitNumber, setHitNumber] = useState<{left:number;top:number;damage:number;headshot:boolean;key:number}|null>(null);
   const [score, setScore] = useState(0);
   const [ammo, setAmmo] = useState(WEAPONS.PISTOL.capacity);
   const [message, setMessage] = useState("RANGE HOT — TAP A TARGET, THEN FIRE");
@@ -554,6 +558,9 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
       damageTimeout.current = window.setTimeout(() => setDamageArrow(null), 900);
       const damage = attacker.userData.kind === "DRONE" ? 12 : attacker.userData.kind === "RIVAL" ? 10 : 8;
       setHp(current => Math.max(0, current - damage));
+      setIncomingFlash(true);
+      if (incomingFlashTimer.current !== null) window.clearTimeout(incomingFlashTimer.current);
+      incomingFlashTimer.current = window.setTimeout(() => setIncomingFlash(false), 430);
       setMessage(hp <= damage ? "YOU ARE DOWN — MATCH OVER" : attacker.userData.kind === "RIVAL" ? "RIVAL ATTACK — DIRECTION MARKED" : "INCOMING HIT — DIRECTION MARKED");
     }, mode === "survival" ? 4200 : 3600);
     return () => window.clearInterval(attackTimer);
@@ -787,7 +794,7 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
       </div>
       {aimMode && weapon === "SNIPER" && <div className="sniper-scope" aria-label="Sniper scope, approximately four-times virtual magnification"><div className="scope-reticle"><i /><b /><em /></div><span className="scope-magnification">4× OPTIC</span><span className="scope-range">RANGE VIEW</span></div>}
       <div className="crosshair" style={{ left: aimPoint.x + "%", top: aimPoint.y + "%" }}><span /><span /></div>
-      {damageArrow && <div className="damage-arrow" style={{ left: damageArrow.left + "%", top: damageArrow.top + "%", transform: `translate(-50%,-50%) rotate(${damageArrow.angle}deg)` }} aria-label="Incoming damage direction"><span /></div>}
+      {incomingFlash && <div className="incoming-damage-flash" aria-label="You have been hit" />}\n      {hitNumber && <div key={hitNumber.key} className={hitNumber.headshot ? "damage-number headshot" : "damage-number"} style={{left: hitNumber.left + "%", top: hitNumber.top + "%"}}><strong>{hitNumber.damage}</strong><small>{hitNumber.headshot ? "HEADSHOT" : "DAMAGE"}</small></div>}\n      {damageArrow && <div className="damage-arrow" style={{ left: damageArrow.left + "%", top: damageArrow.top + "%", transform: `translate(-50%,-50%) rotate(${damageArrow.angle}deg)` }} aria-label="Incoming damage direction"><span /></div>}
       <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "CAMERA ON" : "3D RANGE"} · {movementState} {movementSpeed.toFixed(1)} m/s</span></div>
       <div className="touch-joystick" onPointerDown={joystickDown} onPointerMove={joystickMove} onPointerUp={joystickUp} onPointerCancel={joystickUp} aria-label="Aim control"><div className="joystick-arrows">⌖</div><div className="joystick-knob" /></div>
       <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onClick={fire} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>
