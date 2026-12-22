@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
+import { addZombie, loadZombies } from "./zombies";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { CameraPreview } from "@capacitor-community/camera-preview";
@@ -36,6 +37,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const localGps = useRef<{ latitude: number; longitude: number; heading: number | null } | null>(null);
   const remotePlayers = useRef(new Map<string, THREE.Group>());
   const [aimMode, setAimMode] = useState(false);
+  const [zombiesReady, setZombiesReady] = useState(false);
+  useEffect(() => { void loadZombies().then(() => setZombiesReady(true)); }, []);
   const aimModeRef = useRef(false);
   aimModeRef.current = aimMode;
   const weaponRef = useRef<Weapon>("PISTOL");
@@ -156,7 +159,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         }
         const tail = box(g, [0.12, 0.12, 0.42], dark, [0, 1.18, 0.46]);
         tail.rotation.x = 0.25;
-      } else {
+      } else if (rival || !addZombie(g, i)) {
         const skin = mat(rival ? 0x9b806c : 0x71816a);
         const cloth = mat(rival ? 0x283b4b : 0x3c5140);
         const armor = mat(rival ? 0x465a6a : 0x354438, 0.52, 0.28);
@@ -275,6 +278,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
     gridMaterials.forEach(m => { (m as THREE.Material & { transparent?: boolean; opacity?: number }).transparent = true; (m as THREE.Material & { opacity?: number }).opacity = 0.28; });
     scene.add(grid);
+    floor.name = "range-floor"; grid.name = "range-grid";
     spawnTargets(scene, Math.min(5 + (playerCount - 1) * 2, 20));
     ammoPickups.current = [];
     const pickupMat = new THREE.MeshStandardMaterial({ color: 0xd9a83f, metalness: 0.55, roughness: 0.38, emissive: 0x5a3508, emissiveIntensity: 0.5 });
@@ -342,6 +346,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       });
       targets.current.forEach((target, index) => {
         if (target.userData.dead) return;
+        (target.userData.mixer as THREE.AnimationMixer | undefined)?.update(delta);
         if (target.userData.kind === "DRONE") {
           target.position.y = 0.08 + Math.sin(now * 2.2 + index) * 0.09;
           target.rotation.y += 0.36 * delta;
@@ -426,7 +431,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
 
   useEffect(() => {
     if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, 20) : 5);
-  }, [mode, wave, spawnTargets, playerCount]);
+  }, [mode, wave, spawnTargets, playerCount, zombiesReady]);
 
   useEffect(() => {
     if (reloadTimer.current !== null) {
@@ -698,6 +703,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   }
 
   weaponRef.current = weapon;
+  useEffect(() => {
+    for (const name of ["range-floor", "range-grid"]) {
+      const object = sceneRef.current?.getObjectByName(name);
+      if (object) object.visible = !cameraOn;
+    }
+  }, [cameraOn, playerCount]);
   const audio = useRef<AudioContext | null>(null);
   /** Short synthesized gunshot, so no audio files are needed. */
   function shotSound(kind: Weapon) {
