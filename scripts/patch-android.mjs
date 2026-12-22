@@ -13,6 +13,10 @@ manifest = manifest.replace(/<activity\b/, '<activity android:screenOrientation=
 manifest = manifest
   .replace(/android:icon="@mipmap\/ic_launcher"/g, 'android:icon="@drawable/ic_launcher"')
   .replace(/android:roundIcon="@mipmap\/ic_launcher_round"/g, 'android:roundIcon="@drawable/ic_launcher"');
+manifest = manifest.replace(
+  "</application>",
+  '        <meta-data android:name="com.google.ar.core" android:value="optional" />\\n</application>'
+);
 await writeFile(manifestPath, manifest);
 
 const icon = `<?xml version="1.0" encoding="utf-8"?>
