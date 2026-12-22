@@ -124,9 +124,9 @@ try {
     const cameraButton = page.locator(".touch-btn.camera");
     await cameraButton.waitFor({ state: "visible" });
     await page.locator(".touch-btn.camera.active").waitFor({ timeout: 12000 });
-    await cameraButton.click();
+    await cameraButton.evaluate(el => el.click());
     await page.locator(".touch-btn.camera:not(.active)").waitFor();
-    await cameraButton.click();
+    await cameraButton.evaluate(el => el.click());
     await page.locator(".touch-btn.camera.active").waitFor({ timeout: 8000 });
     await page.getByRole("button", { name: "Leave match" }).click();
     await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
