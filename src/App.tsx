@@ -146,7 +146,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const rival = mode === "battle";
       const kind = rival ? "RIVAL" : drone ? "DRONE" : "ZOMBIE";
       const maxHp = drone ? 120 : rival ? 110 : 100;
-      g.userData = { hp: maxHp, maxHp, dead: false, kind, nextAttackAt: 0, deathDirection: index % 2 === 0 ? -1 : 1 };
+      g.userData = { hp: maxHp, maxHp, dead: false, kind, nextAttackAt: 0, deathDirection: i % 2 === 0 ? -1 : 1 };
 
       if (drone && addDrone(g)) {
         // modelled drone added
