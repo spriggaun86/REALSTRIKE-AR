@@ -74,6 +74,8 @@ try {
     await page.screenshot({ path: "shots/armory.png" });
     await page.getByRole("button", { name: "DEPLOY" }).click();
     await page.waitForTimeout(1200);
+    await page.getByText(/SURVIVAL ASSETS READY/).waitFor({ timeout: 15000 });
+    await page.waitForTimeout(500);
 
     // Capture the match while the spawn grace period is active; the survival
     // mode is expected to punish a player who stands still during the later
