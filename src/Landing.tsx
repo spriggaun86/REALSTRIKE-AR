@@ -1,9 +1,15 @@
-import { useState } from "react";
-import { Game } from "./App";
+import { lazy, Suspense, useState } from "react";
+
+const Game = lazy(() => import("./App").then(({ Game }) => ({ default: Game })));
 
 export default function Landing() {
   const [playing, setPlaying] = useState(false);
-  if (playing) return <><button className="back-to-site" onClick={() => setPlaying(false)}>← WEBSITE</button><Game autoCamera /></>;
+  if (playing) return <>
+    <button className="back-to-site" onClick={() => setPlaying(false)}>← WEBSITE</button>
+    <Suspense fallback={<main className="site-shell"><p>LOADING 3D GAME ENGINE…</p></main>}>
+      <Game autoCamera />
+    </Suspense>
+  </>;
 
   return <main className="site-shell">
     <nav className="site-nav">
@@ -44,7 +50,7 @@ export default function Landing() {
     </section>
 
     <section className="arsenal-section" id="arsenal">
-      <div className="section-heading"><div><p className="eyebrow">START WITH THE ESSENTIALS</p><h2>THREE WEAPONS. <em>ONE EDGE.</em></h2></div><p>Pick the tool that fits the moment. Weapon tuning and final 3D models are still being developed.</p></div>
+      <div className="section-heading"><div><p className="eyebrow">START WITH THE ESSENTIALS</p><h2>THREE WEAPONS. <em>ONE EDGE.</em></h2></div><p>Pick the tool that fits the moment. The 3D weapon models are integrated; balance and tuning continue.</p></div>
       <div className="arsenal-grid">
         <article><span className="weapon-count">01</span><div className="weapon-art pistol-art"><i/></div><h3>PISTOL</h3><p>Fast sidearm for close encounters.</p></article>
         <article><span className="weapon-count">02</span><div className="weapon-art rifle-art"><i/></div><h3>ASSAULT RIFLE</h3><p>Versatile firepower for sustained fights.</p></article>
