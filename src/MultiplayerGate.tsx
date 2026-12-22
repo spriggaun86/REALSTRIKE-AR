@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session, RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
-import { Game } from "./App";
+const Game = lazy(() => import("./App").then(({ Game }) => ({ default: Game })));
 import Armory from "./Armory";
 import type { Weapon } from "./weapons";
 import "./lobby.css";
@@ -240,7 +240,9 @@ export default function MultiplayerGate() {
   if (launched && room && !loadout) return <Armory onDeploy={setLoadout} onBack={() => void leaveRoom()} />;
 
   if (launched && room && loadout) return <>
-    <Game loadout={loadout} autoCamera playerCount={room.max_players} channel={gameChannel} playerId={session?.user.id ?? ""} initialMode={room.mode === "duel" ? "battle" : "survival"} modeLocked onKill={() => void recordKill()} onExit={() => void leaveRoom()} />
+    <Suspense fallback={<main className="rs-screen" role="status"><div className="rs-logo">REAL<b>STRIKE</b></div><p>LOADING 3D GAME ENGINE…</p></main>}>
+      <Game loadout={loadout} autoCamera playerCount={room.max_players} channel={gameChannel} playerId={session?.user.id ?? ""} initialMode={room.mode === "duel" ? "battle" : "survival"} modeLocked onKill={() => void recordKill()} onExit={() => void leaveRoom()} />
+    </Suspense>
     {room.max_players > 1 && <div className="rs-room-badge">ROOM {room.room_code} · {online} CONNECTED</div>}
   </>;
 
