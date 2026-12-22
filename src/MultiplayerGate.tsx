@@ -186,7 +186,7 @@ export default function MultiplayerGate() {
       }
       if (size === 1) {
         const { data: startedRoom, error: startError } = await supabase.from("game_rooms")
-          .update({ status: "active" }).eq("id", data.id).eq("status", "waiting").select("id").maybeSingle();
+          .update({ status: "active" }).eq("id", data.id).in("status", ["waiting", "starting"]).select("id").maybeSingle();
         if (startError || !startedRoom) {
           await supabase.from("room_players").delete().eq("room_id", data.id).eq("user_id", session.user.id);
           const cleanup = await supabase.from("game_rooms").delete().eq("id", data.id);
