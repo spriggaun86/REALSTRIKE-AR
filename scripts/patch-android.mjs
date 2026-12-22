@@ -112,16 +112,21 @@ if (!appGradle.includes("apply plugin: 'kotlin-android'")) {
 if (appGradle.includes("compileOptions {")) {
   appGradle = appGradle.replace(
     /compileOptions \{[\s\S]*?\}/,
-    "compileOptions {\n        sourceCompatibility JavaVersion.VERSION_21\n        targetCompatibility JavaVersion.VERSION_21\n    }"
+    "compileOptions {\n        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n    }"
   );
 } else {
   appGradle = appGradle.replace(
     "android {",
-    "android {\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_21\n        targetCompatibility JavaVersion.VERSION_21\n    }"
+    "android {\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n    }"
   );
 }
-if (!appGradle.includes("kotlinOptions")) {
-  appGradle = appGradle.replace("android {", "android {\n    kotlinOptions { jvmTarget = '21' }");
+if (appGradle.includes("kotlinOptions {")) {
+  appGradle = appGradle.replace(
+    /kotlinOptions \{[\s\S]*?\}/,
+    "kotlinOptions { jvmTarget = '17' }"
+  );
+} else {
+  appGradle = appGradle.replace("android {", "android {\n    kotlinOptions { jvmTarget = '17' }");
 }
 if (!appGradle.includes("io.github.sceneview:arsceneview:2.3.0")) {
   appGradle = appGradle.replace(
