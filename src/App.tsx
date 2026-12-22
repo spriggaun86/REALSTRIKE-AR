@@ -74,7 +74,6 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
       }
     };
     channel.on("broadcast", { event: "pve_hit" }, message => applyRemoteHit(message.payload as { targetIndex?: number; damage?: number; playerId?: string }));
-    return () => { channel.off("broadcast", { event: "pve_hit" }); };
   }, [channel, mode, playerId]);
 
   useEffect(() => {
@@ -416,7 +415,6 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
     };
     channel.on("broadcast", { event: "player_state" }, message => updateRemote(message.payload as { playerId?: string; latitude?: number; longitude?: number; heading?: number | null }));
     return () => {
-      channel.off("broadcast", { event: "player_state" });
       remotePlayers.current.forEach(avatar => sceneRef.current?.remove(avatar));
       remotePlayers.current.clear();
     };
