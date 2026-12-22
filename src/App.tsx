@@ -340,6 +340,51 @@ export function Game() {
         addBox([0.06,0.07,0.3],accent,[0,0.22,-0.2]);
       }
     }
+    // Reference-guided detailing: the original uploads were weapon/hand reference images,
+    // so these are modeled 3D meshes rather than pretending the images are importable GLBs.
+    const detailBox = (size: [number,number,number], material: THREE.Material, pos: [number,number,number], rot: [number,number,number] = [0,0,0]) => addBox(size,material,pos,rot);
+    if (weapon === "PISTOL") {
+      // Slide serrations, front/rear sights, magazine base, muzzle crown and trigger detail.
+      for (let side of [-1,1]) {
+        detailBox([0.012,0.075,0.014],polymer,[side*0.076,0.018,0.07]);
+        for (let groove=0;groove<5;groove++) detailBox([0.009,0.055,0.012],metal,[side*0.078,0.018,0.02-groove*0.035]);
+      }
+      detailBox([0.055,0.045,0.045],metal,[0,0.135,0.17]);
+      detailBox([0.04,0.035,0.035],metal,[0,0.13,-0.22]);
+      detailBox([0.11,0.035,0.09],accent,[0,-0.29,0.17]);
+      const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.045,0.009,5,14),accent);
+      muzzle.position.set(0,0.015,-0.535); view.add(muzzle);
+    } else if (weapon === "AR") {
+      // Separate stock, curved magazine, handguard vents, receiver pins and top rail.
+      detailBox([0.16,0.16,0.3],polymer,[0,0.015,0.48]);
+      detailBox([0.13,0.31,0.18],polymer,[0,-0.23,0.06],[0.13,0,0]);
+      detailBox([0.035,0.06,0.7],metal,[0,0.145,-0.12]);
+      for (let side of [-1,1]) {
+        for (let vent=0;vent<6;vent++) detailBox([0.012,0.028,0.055],polymer,[side*0.096,0.02,-0.23-vent*0.07]);
+        for (let pin=0;pin<3;pin++) {
+          const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.012,8),accent);
+          bolt.rotation.z=Math.PI/2; bolt.position.set(side*0.095,0.025,0.12-pin*0.12); view.add(bolt);
+        }
+      }
+      detailBox([0.08,0.05,0.11],metal,[0,0.19,0.28]);
+      const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.047,0.009,5,14),accent);
+      muzzle.position.set(0,0.02,-0.84); view.add(muzzle);
+    } else {
+      // Long precision barrel, scope mount rings, cheek rest and adjustable bipod feet.
+      detailBox([0.18,0.07,0.22],polymer,[0,0.15,0.43]);
+      detailBox([0.16,0.07,0.2],accent,[0,0.16,0.1]);
+      for (const z of [-0.34,-0.04]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.092,0.012,5,18),metal);
+        ring.position.set(0,0.19,z); ring.rotation.x=Math.PI/2; view.add(ring);
+      }
+      for (const side of [-1,1]) {
+        const bipod = new THREE.Mesh(new THREE.CylinderGeometry(0.014,0.022,0.36,7),metal);
+        bipod.position.set(side*0.12,-0.22,-0.64); bipod.rotation.z=side*0.24; view.add(bipod);
+        detailBox([0.07,0.035,0.08],polymer,[side*0.16,-0.4,-0.64]);
+      }
+      const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.039,0.008,5,14),accent);
+      muzzle.position.set(0,0.02,-1.17); view.add(muzzle);
+    }
     view.position.set(0.42,-0.34,-0.72);
     view.rotation.set(-0.08,-0.12,0.02);
     camera.add(view);
