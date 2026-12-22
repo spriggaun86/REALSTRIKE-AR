@@ -3,15 +3,7 @@ import { dirname } from "node:path";
 
 const assets = [
   ["zombie-male.glb", "https://models.codelove.in/library/q-animated-characters/zombie-male.glb"],
-  ["zombie-female.glb", "https://models.codelove.in/library/q-animated-characters/zombie-female.glb"],
-  ["m_idle_neutral_01.glb", "https://models.codelove.in/animations/m_idle_neutral_01.glb"],
-  ["m_walk_neutral_01.glb", "https://models.codelove.in/animations/m_walk_neutral_01.glb"],
-  ["m_run_neutral_01.glb", "https://models.codelove.in/animations/m_run_neutral_01.glb"],
-  ["m_gestic_talk_neutral_01.glb", "https://models.codelove.in/animations/m_gestic_talk_neutral_01.glb"],
-  ["f_idle_neutral_01.glb", "https://models.codelove.in/animations/f_idle_neutral_01.glb"],
-  ["f_walk_neutral_01.glb", "https://models.codelove.in/animations/f_walk_neutral_01.glb"],
-  ["f_run_neutral_01.glb", "https://models.codelove.in/animations/f_run_neutral_01.glb"],
-  ["f_gestic_talk_neutral_01.glb", "https://models.codelove.in/animations/f_gestic_talk_neutral_01.glb"]
+  ["zombie-female.glb", "https://models.codelove.in/library/q-animated-characters/zombie-female.glb"]
 ];
 
 const outDir = "public/models/zombies";
@@ -58,37 +50,11 @@ for (const [file, url] of assets) {
   if (lastError) throw new Error(`Could not download required game asset ${file}: ${lastError.message}`);
 }
 
-const mit = `MIT License
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-The original copyright notice is embedded in each downloaded animation GLB's
-asset metadata. Source: https://models.codelove.in/license/
-`;
-await writeFile(`${outDir}/ANIMATION-MIT-LICENSE.txt`, mit);
-await writeFile(`${outDir}/ASSET-SOURCES.txt`, `Zombie Male and Zombie Female: CC0 1.0
+await writeFile(`${outDir}/ASSET-SOURCES.txt`, `Zombie Male and Zombie Female rigged models: CC0 1.0
 https://models.codelove.in/models/q-animated-characters-zombie-male/
 https://models.codelove.in/models/q-animated-characters-zombie-female/
 
-Male and female idle, walk, run and gesticulation animation clips: MIT License
-https://models.codelove.in/license/
-
-Models and clips are downloaded at build time and bundled locally in the APK.
+The models include their own Idle, Walk, Punch, ReceiveHit and Defeat animation clips.
+They are bundled locally in the APK; no runtime asset CDN is required.
 `);
-console.log("[assets] rigged zombie characters and animation clips ready.");
+console.log("[assets] rigged zombie characters with authored combat animations ready.");
