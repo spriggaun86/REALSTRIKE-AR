@@ -20,6 +20,10 @@ function markTargetDead(target: Target) {
 
 
 export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, autoCamera = false, loadout = DEFAULT_LOADOUT, initialMode = "survival", modeLocked = false }: { loadout?: Weapon[]; onExit?: () => void; autoCamera?: boolean; onKill?: (kind: string) => void; playerCount?: number; channel?: RealtimeChannel | null; playerId?: string; initialMode?: Mode; modeLocked?: boolean } = {}) {
+  // Keep the mobile renderer within a conservative GPU/memory budget. The
+  // previous 90 FPS / 1.5x DPR target could exhaust low-end Android WebViews.
+  const lowPowerDevice = (navigator.hardwareConcurrency || 8) <= 4 || window.matchMedia("(max-width: 900px)").matches;
+  const enemyLimit = lowPowerDevice ? 8 : 20;
   const mount = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -440,7 +444,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     camera.add(muzzleFlash);
     muzzleFlashRef.current = muzzleFlash;
     const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "high-performance", stencil: false, depth: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPowerDevice ? 1 : 1.25));
     renderer.setSize(mount.current.clientWidth, mount.current.clientHeight);
     camera.fov = 65;
     camera.updateProjectionMatrix();
@@ -461,7 +465,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     gridMaterials.forEach(m => { (m as THREE.Material & { transparent?: boolean; opacity?: number }).transparent = true; (m as THREE.Material & { opacity?: number }).opacity = 0.28; });
     scene.add(grid);
     floor.name = "range-floor"; grid.name = "range-grid";
-    spawnTargets(scene, mode === "survival" ? Math.min(5 + (playerCount - 1) * 2, 20) : 0);
+    spawnTargets(scene, mode === "survival" ? Math.min(5 + (playerCount - 1) * 2, enemyLimit) : 0);
     ammoPickups.current = [];
     const pickupMat = new THREE.MeshStandardMaterial({ color: 0xd9a83f, metalness: 0.55, roughness: 0.38, emissive: 0x5a3508, emissiveIntensity: 0.5 });
     const pickupDark = new THREE.MeshStandardMaterial({ color: 0x17232b, metalness: 0.25, roughness: 0.7 });
@@ -508,7 +512,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     renderer.domElement.addEventListener("pointerdown", placeAim);
     let frame = 0;
     let lastRender = 0;
-    const frameInterval = 1000 / 90;
+    const frameInterval = 1000 / (lowPowerDevice ? 30 : 45);
     const animate = (timestamp: number) => {
       frame = requestAnimationFrame(animate);
       if (timestamp - lastRender < frameInterval) return;
@@ -644,7 +648,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       targets.current = [];
       ammoPickups.current = [];
     };
-  }, [spawnTargets, playerCount]);
+  }, [spawnTargets, playerCount, lowPowerDevice, enemyLimit]);
 
   // Native ARCore supplies the real camera pose and projection. Three.js uses
   // those exact matrices so enemies stay anchored in the tracked room.
@@ -759,8 +763,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   }, [channel, playerId]);
 
   useEffect(() => {
-    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, 20) : 0);
-  }, [mode, wave, spawnTargets, playerCount, zombiesReady]);
+    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, enemyLimit) : 0);
+  }, [mode, wave, spawnTargets, playerCount, zombiesReady, enemyLimit]);
 
   useEffect(() => {
     if (reloadTimer.current !== null) {
