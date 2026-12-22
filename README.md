@@ -14,7 +14,7 @@ A lightweight, landscape-first mobile shooter prototype built with React, TypeSc
 - Zombie and drone targets appear in Survival, with wave scaling and incoming attacks.
 - Battle Royale has a separate rival-unit practice loop, elimination scoring, remaining-alive counter and incoming attacks.
 - Both modes share the same weapon, headshot, health and directional damage systems.
-- Optional rear-camera preview behind the transparent 3D scene (HTTPS and permission required).
+- Android ARCore camera passthrough with camera pose/projection and ground-plane hits fed into the Three.js scene; browser camera preview remains a non-spatial fallback.
 - Landscape-first HUD with responsive compact layout.
 
 ## Run locally
@@ -25,18 +25,34 @@ npm run dev
 npm run build
 ```
 
+## Rebuild branch changes under validation
+
+The `rebuild/real-ar-gameplay-foundation` branch adds:
+- Frame-rate-independent zombie/drone pursuit toward the player instead of stationary targets.
+- Proximity-gated enemy attacks with per-enemy cooldowns rather than random damage anywhere in the arena.
+- Imported enemy model grounding/height normalization and animation blending when walk/attack clips are present.
+- Replaces the skeleton placeholders with locally bundled, rigged Zombie Male/Female GLBs and separate idle, walk, run and attack-gesture animation clips. Zombie meshes are CC0; animation clips ship with their MIT license.
+- Weapon aim-down-sights pose transitions, recoil, and a rigged first-person arms/hand model attached to the weapon socket.
+- A per-weapon gunsmith workbench with 3D optics, muzzle devices, extended magazines, foregrips, and corresponding capacity/recoil adjustments.
+- Native camera preview first-frame verification plus transparent Android WebView compositing.
+
+These changes improve the current prototype; they do **not** make it a finished AR game.
+
 ## Honest implementation status
 
 This is a playable local target-range slice, not yet the full multiplayer AR game.
 
+Wired in this rebuild but still requiring physical-device validation:
+- Native Android ARCore camera passthrough, world tracking matrices, horizontal/vertical plane detection and ground-relative enemy spawning.
+
 Not implemented yet:
-- ARCore/world tracking and shared spatial anchors.
-- Nearby online matchmaking and synchronized player positions.
+- Shared ARCore Cloud Anchors / cross-device spatial alignment.
+- Production nearby matchmaking and authoritative synchronized player positions.
 - Real player-versus-player damage, health, elimination and anti-cheat validation. Both modes currently use local training units; the damage arrow is not yet driven by networked enemy shots.
 - Server-backed survival sessions, leaderboards, profiles and progression.
 - Native Android packaging and physical-device performance testing.
 
-The camera preview is not spatial AR tracking. A camera feed alone cannot determine where players or virtual objects are in the real world. The next architecture milestone is Android ARCore integration and a shared nearby-match coordinate system.
+The Android build now uses SceneView/ARCore for a tracked camera background; Three.js consumes ARCore view/projection matrices so enemies can remain fixed in the tracked room while the phone moves. This integration still needs testing on a supported phone. Cross-device shared anchors and server-authoritative multiplayer remain separate release blockers.
 
 ## Performance approach
 

@@ -1,27 +1,49 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
-import { addDrone, addZombie, loadDrone, loadZombies } from "./zombies";
-import { DEFAULT_LOADOUT, WEAPONS, loadGun, type Weapon } from "./weapons";
+import { addDrone, addZombie, loadDrone, loadZombies, setDroneMotion, setZombieMotion } from "./zombies";
+import { stepEnemyAI } from "./enemyAI";
+import { DEFAULT_LOADOUT, getWeaponStats, loadArms, loadGun, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { CameraPreview } from "@capacitor-community/camera-preview";
+import { NativeAR } from "./nativeAR";
 
 type Mode = "survival" | "battle";
-type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
+type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; nextAttackAt?: number; deathStartedAt?: number; deathDuration?: number; attackDuration?: number; attackAnimationUntil?: number; hitUntil?: number; deathDirection?: number; groundY?: number; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
 type DamageArrow = { left: number; top: number; angle: number };
 
+function markTargetDead(target: Target) {
+  target.userData.dead = true;
+  target.userData.deathStartedAt = performance.now() / 1000;
+  if (target.userData.kind === "ZOMBIE") setZombieMotion(target, "death");
+}
 
-export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, autoCamera = false, loadout = DEFAULT_LOADOUT }: { loadout?: Weapon[]; onExit?: () => void; autoCamera?: boolean; onKill?: (kind: string) => void; playerCount?: number; channel?: RealtimeChannel | null; playerId?: string } = {}) {
+
+export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, autoCamera = false, loadout = DEFAULT_LOADOUT, initialMode = "survival", modeLocked = false }: { loadout?: Weapon[]; onExit?: () => void; autoCamera?: boolean; onKill?: (kind: string) => void; playerCount?: number; channel?: RealtimeChannel | null; playerId?: string; initialMode?: Mode; modeLocked?: boolean } = {}) {
   const mount = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const nativeCameraActive = useRef(false);
+  const cameraPreviewActive = useRef(false);
+  const deviceOrientationHandler = useRef<((event: DeviceOrientationEvent) => void) | null>(null);
+  const arGroundPosition = useRef<THREE.Vector3 | null>(null);
+  const arGroundLocked = useRef(false);
+  const arSpawned = useRef(false);
+  const targetCountRef = useRef(0);
+  const spawnTargetsRef = useRef<((scene: THREE.Scene, count: number) => void) | null>(null);
+  const nativeFrameListener = useRef<{ remove: () => Promise<void> } | null>(null);
+  const nativeTrackingListener = useRef<{ remove: () => Promise<void> } | null>(null);
   const targets = useRef<Target[]>([]);
   const ammoPickups = useRef<THREE.Group[]>([]);
   const [reserveAmmo, setReserveAmmo] = useState(120);
+  const reloadingRef = useRef(false);
   const [reloading, setReloading] = useState(false);
+  reloadingRef.current = reloading;
   const reloadTimer = useRef<number | null>(null);
   const weaponView = useRef<THREE.Group | null>(null);
+  const weaponRecoil = useRef(0);
+  const muzzleFlashRef = useRef<THREE.PointLight | null>(null);
+  const aimBlendRef = useRef(0);
   const raycaster = useRef(new THREE.Raycaster());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const damageTimeout = useRef<number | null>(null);
@@ -30,6 +52,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const aim = useRef(new THREE.Vector2(0, 0));
   const lastShot = useRef(0);
   const localGps = useRef<{ latitude: number; longitude: number; heading: number | null } | null>(null);
+  const gpsSpeedRef = useRef<number | null>(null);
+  const gpsSpeedAt = useRef(0);
+  const stepMotionRef = useRef({ lastStepAt: 0, previousAbove: false, speed: 0, lastUiUpdateAt: 0 });
   const remotePlayers = useRef(new Map<string, THREE.Group>());
   const [aimMode, setAimMode] = useState(false);
   const [zombiesReady, setZombiesReady] = useState(false);
@@ -41,19 +66,27 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const fireRef = useRef<() => void>(() => {});
   const weaponRef = useRef<Weapon>(loadout[0]);
   const [movementSpeed, setMovementSpeed] = useState(0);
+  const movementSpeedRef = useRef(0);
+  movementSpeedRef.current = movementSpeed;
   const [movementState, setMovementState] = useState("STATIONARY");
   const [grenades, setGrenades] = useState(2);
   const [grenadeThrowing, setGrenadeThrowing] = useState(false);
   const [explosion, setExplosion] = useState(false);
-  const [mode, setMode] = useState<Mode>("survival");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [weapon, setWeapon] = useState<Weapon>(loadout[0]);
   const [cameraOn, setCameraOn] = useState(false);
   const [hp, setHp] = useState(100);
+  const hpRef = useRef(100);
+  hpRef.current = hp;
+  const onKillRef = useRef(onKill);
+  onKillRef.current = onKill;
+  const processedEliminations = useRef(new Set<string>());
+  const [remoteAliveCount, setRemoteAliveCount] = useState(Math.max(0, playerCount - 1));
   const [damageArrow, setDamageArrow] = useState<DamageArrow | null>(null);
   const [incomingFlash, setIncomingFlash] = useState(false);
   const [hitNumber, setHitNumber] = useState<{left:number;top:number;damage:number;headshot:boolean;key:number}|null>(null);
   const [score, setScore] = useState(0);
-  const [ammo, setAmmo] = useState(WEAPONS[loadout[0]].capacity);
+  const [ammo, setAmmo] = useState(getWeaponStats(loadout[0]).capacity);
   const [message, setMessage] = useState("RANGE HOT — TAP A TARGET, THEN FIRE");
   const [aimPoint, setAimPoint] = useState({ x: 50, y: 50 });
   const [wave, setWave] = useState(1);
@@ -72,19 +105,142 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         target.userData.healthFill.position.x = -0.36 * (1 - ratio);
       }
       if (target.userData.hp <= 0) {
-        target.userData.dead = true;
-        target.visible = false;
+        markTargetDead(target);
         if (targets.current.every(enemy => enemy.userData.dead)) setWave(value => value + 1);
+      } else if (target.userData.kind === "ZOMBIE") {
+        target.userData.hitUntil = performance.now() / 1000 + 0.38;
+        setZombieMotion(target, "hit");
+      } else if (target.userData.kind === "DRONE") {
+        target.userData.hitUntil = performance.now() / 1000 + 0.32;
+        setDroneMotion(target, "hit");
       }
     };
     channel.on("broadcast", { event: "pve_hit" }, message => applyRemoteHit(message.payload as { targetIndex?: number; damage?: number; playerId?: string }));
+
+    channel.on("broadcast", { event: "pvp_hit" }, message => {
+      const payload = message.payload as { targetPlayerId?: string; shooterId?: string; damage?: number };
+      if (!playerId || payload.targetPlayerId !== playerId || payload.shooterId === playerId || typeof payload.damage !== "number") return;
+      const previousHp = hpRef.current;
+      if (previousHp <= 0) return;
+      const damage = Math.max(1, Math.min(200, Math.round(payload.damage)));
+      const nextHp = Math.max(0, previousHp - damage);
+      hpRef.current = nextHp;
+      setHp(nextHp);
+      setMessage(nextHp === 0 ? "YOU WERE ELIMINATED" : `ENEMY PLAYER HIT YOU — ${damage} DAMAGE`);
+      setIncomingFlash(true);
+      if (incomingFlashTimer.current !== null) window.clearTimeout(incomingFlashTimer.current);
+      incomingFlashTimer.current = window.setTimeout(() => setIncomingFlash(false), 220);
+
+      const shooter = payload.shooterId ? remotePlayers.current.get(payload.shooterId) : null;
+      const camera = cameraRef.current;
+      if (shooter && camera) {
+        const point = shooter.position.clone();
+        point.y += 1.4;
+        const projected = point.project(camera);
+        const dx = projected.x;
+        const dy = -projected.y;
+        setDamageArrow({
+          left: THREE.MathUtils.clamp((dx * 0.5 + 0.5) * 100, 5, 95),
+          top: THREE.MathUtils.clamp((dy * 0.5 + 0.5) * 100, 8, 92),
+          angle: Math.atan2(dy, dx) * 180 / Math.PI
+        });
+      } else {
+        setDamageArrow({ left: 50, top: 50, angle: 0 });
+      }
+      if (damageTimeout.current !== null) window.clearTimeout(damageTimeout.current);
+      damageTimeout.current = window.setTimeout(() => setDamageArrow(null), 950);
+
+      if (nextHp === 0) {
+        void channel.send({
+          type: "broadcast",
+          event: "pvp_elimination",
+          payload: { victimId: playerId, killerId: payload.shooterId ?? "" }
+        });
+      }
+    });
+
+    channel.on("broadcast", { event: "pvp_elimination" }, message => {
+      const payload = message.payload as { victimId?: string; killerId?: string };
+      if (!payload.victimId || processedEliminations.current.has(payload.victimId)) return;
+      processedEliminations.current.add(payload.victimId);
+      if (payload.victimId !== playerId) {
+        const victim = remotePlayers.current.get(payload.victimId);
+        if (victim) {
+          if (victim.visible) {
+            victim.visible = false;
+            setRemoteAliveCount(value => Math.max(0, value - 1));
+          }
+        } else {
+          setRemoteAliveCount(value => Math.max(0, value - 1));
+        }
+      }
+      if (payload.killerId === playerId) {
+        setKills(value => value + 1);
+        setScore(value => value + 200);
+        onKillRef.current?.("PLAYER");
+        setMessage("PLAYER ELIMINATED");
+      }
+    });
   }, [channel, playerId]);
+
+  useEffect(() => {
+    setRemoteAliveCount(Math.max(0, playerCount - 1));
+  }, [playerCount]);
+
+  // Use GPS speed when it is reliable; fall back to step cadence from the
+  // phone accelerometer so walking/running still responds indoors.
+  useEffect(() => {
+    const onMotion = (event: DeviceMotionEvent) => {
+      const acceleration = event.acceleration;
+      const gravity = event.accelerationIncludingGravity;
+      let magnitude: number | null = null;
+      if (acceleration && typeof acceleration.x === "number" &&
+          typeof acceleration.y === "number" && typeof acceleration.z === "number") {
+        magnitude = Math.hypot(acceleration.x, acceleration.y, acceleration.z);
+      } else if (gravity && typeof gravity.x === "number" &&
+          typeof gravity.y === "number" && typeof gravity.z === "number") {
+        magnitude = Math.abs(Math.hypot(gravity.x, gravity.y, gravity.z) - 9.81);
+      }
+      if (magnitude === null) return;
+
+      const now = performance.now();
+      const detector = stepMotionRef.current;
+      const aboveStepThreshold = magnitude > 1.15;
+      if (aboveStepThreshold && !detector.previousAbove && now - detector.lastStepAt > 260) {
+        if (detector.lastStepAt > 0) {
+          const interval = now - detector.lastStepAt;
+          if (interval >= 280 && interval <= 1300) {
+            const estimatedSpeed = THREE.MathUtils.clamp((1000 / interval) * 0.72, 0, 3.2);
+            detector.speed = detector.speed === 0 ? estimatedSpeed : detector.speed * 0.45 + estimatedSpeed * 0.55;
+          }
+        }
+        detector.lastStepAt = now;
+      }
+      detector.previousAbove = aboveStepThreshold;
+      if (now - detector.lastStepAt > 1500) detector.speed = 0;
+
+      if (now - detector.lastUiUpdateAt >= 180) {
+        const gpsIsFresh = now - gpsSpeedAt.current < 2500 &&
+          gpsSpeedRef.current !== null && gpsSpeedRef.current > 0.2;
+        const speed = gpsIsFresh ? gpsSpeedRef.current! : detector.speed;
+        setMovementSpeed(speed);
+        setMovementState(speed < 0.35 ? "STATIONARY" : speed < 2.0 ? "WALKING" : "RUNNING");
+        detector.lastUiUpdateAt = now;
+      }
+    };
+    window.addEventListener("devicemotion", onMotion, { passive: true });
+    return () => window.removeEventListener("devicemotion", onMotion);
+  }, []);
 
   useEffect(() => {
     if (!navigator.geolocation) { setMovementState("GPS UNAVAILABLE"); return; }
     const watchId = navigator.geolocation.watchPosition(
       position => {
-        const speed = typeof position.coords.speed === "number" && Number.isFinite(position.coords.speed) ? Math.max(0, position.coords.speed) : 0;
+        const gpsSpeed = typeof position.coords.speed === "number" && Number.isFinite(position.coords.speed)
+          ? Math.max(0, position.coords.speed) : null;
+        gpsSpeedRef.current = gpsSpeed;
+        gpsSpeedAt.current = performance.now();
+        const speed = gpsSpeed !== null && gpsSpeed > 0.2 ? gpsSpeed : stepMotionRef.current.speed;
         setMovementSpeed(speed);
         setMovementState(speed < 0.35 ? "STATIONARY" : speed < 2.0 ? "WALKING" : "RUNNING");
         localGps.current = { latitude: position.coords.latitude, longitude: position.coords.longitude, heading: position.coords.heading };
@@ -99,7 +255,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     targets.current.forEach(t => {
       scene.remove(t);
       t.traverse(o => {
-        if (o instanceof THREE.Mesh) {
+        if (o instanceof THREE.Mesh && !o.userData.shared) {
           o.geometry.dispose();
           const m = o.material;
           if (Array.isArray(m)) m.forEach(x => x.dispose()); else m.dispose();
@@ -107,6 +263,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       });
     });
     targets.current = [];
+    targetCountRef.current = count;
 
     const mat = (color: number, roughness = 0.82, metalness = 0) =>
       new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -133,7 +290,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const rival = mode === "battle";
       const kind = rival ? "RIVAL" : drone ? "DRONE" : "ZOMBIE";
       const maxHp = drone ? 120 : rival ? 110 : 100;
-      g.userData = { hp: maxHp, maxHp, dead: false, kind };
+      g.userData = { hp: maxHp, maxHp, dead: false, kind, nextAttackAt: 0, deathDirection: i % 2 === 0 ? -1 : 1 };
 
       if (drone && addDrone(g)) {
         // modelled drone added
@@ -159,8 +316,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         }
         const tail = box(g, [0.12, 0.12, 0.42], dark, [0, 1.18, 0.46]);
         tail.rotation.x = 0.25;
-      } else if (rival || !addZombie(g, i)) {
-        const skin = mat(rival ? 0x9b806c : 0x71816a);
+      } else if (rival) {
+        const skin = mat(0x9b806c);
         const cloth = mat(rival ? 0x283b4b : 0x3c5140);
         const armor = mat(rival ? 0x465a6a : 0x354438, 0.52, 0.28);
         const dark = mat(0x182127, 0.68, 0.18);
@@ -223,6 +380,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         box(g, [0.68, 0.13, 0.42], dark, [0, 0.91, -0.02]);
         box(g, [0.18, 0.18, 0.12], armor, [-0.31, 0.92, -0.08]);
         box(g, [0.18, 0.18, 0.12], armor, [0.31, 0.92, -0.08]);
+      } else if (!addZombie(g, i)) {
+        setMessage("RIGGED ZOMBIE ASSET NOT READY — MATCH CANNOT START");
+        continue;
       }
 
       // Visible in-world health bar above each enemy; excluded from hit testing.
@@ -243,11 +403,29 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           o.userData.hitZone = "body";
         }
       });
-      g.position.set((i - (count - 1) / 2) * 1.75, 0, -1.2 - (i % 2) * 1.6);
+      if (nativeCameraActive.current && cameraRef.current) {
+        const camera = cameraRef.current;
+        const base = arGroundPosition.current ?? new THREE.Vector3(camera.position.x, camera.position.y - 1.45, camera.position.z);
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        forward.y = 0;
+        if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
+        forward.normalize();
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+        right.y = 0;
+        right.normalize();
+        const distance = 4.2 + (i % 3) * 1.35;
+        const lateral = ((i % 3) - 1) * 1.65 + Math.floor(i / 3) * 0.35;
+        g.position.copy(base).addScaledVector(forward, distance).addScaledVector(right, lateral);
+        g.userData.groundY = base.y;
+      } else {
+        g.position.set((i - (count - 1) / 2) * 1.75, 0, -1.2 - (i % 2) * 1.6);
+        g.userData.groundY = 0;
+      }
       scene.add(g);
       targets.current.push(g);
     }
   }, [mode]);
+  spawnTargetsRef.current = spawnTargets;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   useEffect(() => {
@@ -257,6 +435,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 80);
     cameraRef.current = camera;
     camera.position.set(0, 1.55, 6);
+    const muzzleFlash = new THREE.PointLight(0xffa34a, 0, 2.4, 2);
+    muzzleFlash.position.set(0.22, -0.16, -0.68);
+    camera.add(muzzleFlash);
+    muzzleFlashRef.current = muzzleFlash;
     const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "high-performance", stencil: false, depth: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(mount.current.clientWidth, mount.current.clientHeight);
@@ -279,7 +461,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     gridMaterials.forEach(m => { (m as THREE.Material & { transparent?: boolean; opacity?: number }).transparent = true; (m as THREE.Material & { opacity?: number }).opacity = 0.28; });
     scene.add(grid);
     floor.name = "range-floor"; grid.name = "range-grid";
-    spawnTargets(scene, Math.min(5 + (playerCount - 1) * 2, 20));
+    spawnTargets(scene, mode === "survival" ? Math.min(5 + (playerCount - 1) * 2, 20) : 0);
     ammoPickups.current = [];
     const pickupMat = new THREE.MeshStandardMaterial({ color: 0xd9a83f, metalness: 0.55, roughness: 0.38, emissive: 0x5a3508, emissiveIntensity: 0.5 });
     const pickupDark = new THREE.MeshStandardMaterial({ color: 0x17232b, metalness: 0.25, roughness: 0.7 });
@@ -333,11 +515,62 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const delta = Math.min((timestamp - (lastRender || timestamp - 16.67)) / 1000, 0.05);
       lastRender = timestamp;
       const now = timestamp * 0.001;
-      const desiredFov = aimModeRef.current ? (WEAPONS[weaponRef.current].scope ? 16 : 38) : 65;
-      const nextFov = THREE.MathUtils.damp(camera.fov, desiredFov, 13, delta);
-      if (Math.abs(camera.fov - nextFov) > 0.015) {
-        camera.fov = nextFov;
-        camera.updateProjectionMatrix();
+      const desiredFov = aimModeRef.current ? (getWeaponStats(weaponRef.current).scope ? 16 : 38) : 65;
+      if (nativeCameraActive.current) {
+        const baseProjection = camera.userData.arProjection as THREE.Matrix4 | undefined;
+        if (baseProjection) {
+          camera.projectionMatrix.copy(baseProjection);
+          const zoom = aimModeRef.current ? (getWeaponStats(weaponRef.current).scope ? 2.35 : 1.22) : 1;
+          camera.projectionMatrix.elements[0] *= zoom;
+          camera.projectionMatrix.elements[5] *= zoom;
+          camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+        }
+      } else {
+        const nextFov = THREE.MathUtils.damp(camera.fov, desiredFov, 13, delta);
+        if (Math.abs(camera.fov - nextFov) > 0.015) {
+          camera.fov = nextFov;
+          camera.updateProjectionMatrix();
+        }
+      }
+      weaponRecoil.current = Math.max(0, weaponRecoil.current - delta * 0.95);
+      aimBlendRef.current = THREE.MathUtils.damp(aimBlendRef.current, aimModeRef.current ? 1 : 0, 11, delta);
+      const heldWeapon = weaponView.current;
+      if (heldWeapon && !reloadingRef.current) {
+        const aiming = aimModeRef.current;
+        const movementBlend = THREE.MathUtils.clamp(movementSpeedRef.current / 2.4, 0, 1);
+        const sway = aiming ? 0 : movementBlend;
+        const targetX = (aiming ? 0 : 0.02) + Math.sin(now * 4.4) * 0.009 * sway;
+        const targetY = (aiming ? -0.18 : -0.22) + Math.abs(Math.sin(now * 8.5)) * 0.012 * sway;
+        const targetZ = aiming ? -0.78 : -0.9;
+        heldWeapon.position.x = THREE.MathUtils.damp(heldWeapon.position.x, targetX, 14, delta);
+        heldWeapon.position.y = THREE.MathUtils.damp(heldWeapon.position.y, targetY, 14, delta);
+        heldWeapon.position.z = THREE.MathUtils.damp(heldWeapon.position.z, targetZ, 14, delta) + weaponRecoil.current;
+        heldWeapon.rotation.x = THREE.MathUtils.damp(heldWeapon.rotation.x, (aiming ? -0.025 : 0.02) + aim.current.y * 0.085, 14, delta) - weaponRecoil.current * 0.45;
+        heldWeapon.rotation.y = THREE.MathUtils.damp(heldWeapon.rotation.y, (aiming ? 0 : 0.02) + aim.current.x * 0.14, 14, delta);
+        const armRig = heldWeapon.getObjectByName("player-arms") as THREE.Group | undefined;
+        const bones = armRig?.userData.bones as Record<string, THREE.Bone | undefined> | undefined;
+        const rest = armRig?.userData.restRotations as Record<string, THREE.Euler> | undefined;
+        if (bones && rest) {
+          const blend = aimBlendRef.current;
+          if (bones.rightUpperArm && rest.rightUpperArm) {
+            bones.rightUpperArm.rotation.x = rest.rightUpperArm.x - blend * 0.24 - weaponRecoil.current * 0.5;
+            bones.rightUpperArm.rotation.y = rest.rightUpperArm.y + blend * 0.08 + aim.current.x * 0.07;
+            bones.rightUpperArm.rotation.z = rest.rightUpperArm.z - blend * 0.12;
+          }
+          if (bones.leftUpperArm && rest.leftUpperArm) {
+            bones.leftUpperArm.rotation.x = rest.leftUpperArm.x - blend * 0.2 - weaponRecoil.current * 0.35;
+            bones.leftUpperArm.rotation.y = rest.leftUpperArm.y - blend * 0.06 + aim.current.x * 0.05;
+            bones.leftUpperArm.rotation.z = rest.leftUpperArm.z + blend * 0.14;
+          }
+          if (bones.rightWrist && rest.rightWrist) {
+            bones.rightWrist.rotation.x = rest.rightWrist.x - blend * 0.1 - weaponRecoil.current * 0.65;
+            bones.rightWrist.rotation.z = rest.rightWrist.z - blend * 0.05;
+          }
+          if (bones.leftWrist && rest.leftWrist) {
+            bones.leftWrist.rotation.x = rest.leftWrist.x - blend * 0.12 - weaponRecoil.current * 0.45;
+            bones.leftWrist.rotation.z = rest.leftWrist.z + blend * 0.06;
+          }
+        }
       }
       ammoPickups.current.forEach((cache, index) => { if (cache.visible) { cache.rotation.y += 0.72 * delta; cache.position.y = 0.2 + Math.sin(now * 1.8 + index) * 0.035; } });
       remotePlayers.current.forEach(avatar => {
@@ -345,16 +578,37 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         avatar.position.z = THREE.MathUtils.damp(avatar.position.z, avatar.userData.targetZ ?? 6, 7, delta);
       });
       targets.current.forEach((target, index) => {
-        if (target.userData.dead) return;
-        (target.userData.mixer as THREE.AnimationMixer | undefined)?.update(delta);
+        const mixer = target.userData.mixer as THREE.AnimationMixer | undefined;
+        if (target.userData.dead) {
+          mixer?.update(delta);
+          const elapsed = Math.max(0, now - (target.userData.deathStartedAt ?? now));
+          const deathDuration = target.userData.deathDuration;
+          if (typeof deathDuration === "number" && deathDuration > 0) {
+            if (elapsed >= deathDuration) target.visible = false;
+          } else {
+            const groundY = target.userData.groundY ?? 0;
+            target.rotation.z = (target.userData.deathDirection ?? 1) * Math.min(1.35, elapsed * 2.7);
+            target.position.y = groundY - Math.min(0.52, elapsed * 0.62);
+            const collapse = Math.max(0.01, 1 - Math.max(0, elapsed - 0.28) * 0.9);
+            target.scale.setScalar(collapse);
+            if (elapsed >= 1.35) target.visible = false;
+          }
+          return;
+        }
+        mixer?.update(delta);
+        const motion = stepEnemyAI(target, camera.position, delta, now, index);
+        const reactingToHit = (target.userData.hitUntil ?? 0) > now;
         if (target.userData.kind === "DRONE") {
-          target.position.y = 0.08 + Math.sin(now * 2.2 + index) * 0.09;
-          target.rotation.y += 0.36 * delta;
+          const desiredDroneMotion = reactingToHit ? "hit" : motion.motion === "attack" ? "attack" : "idle";
+          if (target.userData.droneMotion !== desiredDroneMotion) setDroneMotion(target, desiredDroneMotion);
         } else {
-          target.rotation.y = Math.sin(now * 0.55 + index * 1.7) * 0.08;
+          setZombieMotion(target, reactingToHit ? "hit" : motion.motion);
           const limbs = target.userData.limbs as THREE.Group[] | undefined;
           limbs?.forEach((limb, limbIndex) => {
-            limb.rotation.x = Math.sin(now * 2.4 + index + limbIndex * Math.PI) * (limbIndex < 2 ? 0.1 : 0.07);
+            const running = motion.motion === "run";
+            const phase = now * (running ? 12 : motion.moving ? 8.5 : 3.2) + index + limbIndex * Math.PI;
+            const amplitude = motion.moving ? (limbIndex < 2 ? (running ? 0.7 : 0.52) : (running ? 0.9 : 0.72)) : (limbIndex < 2 ? 0.34 : 0.08);
+            limb.rotation.x = Math.sin(phase) * amplitude;
           });
         }
       });
@@ -363,8 +617,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     animate(0);
     const resize = () => {
       if (!mount.current) return;
-      camera.aspect = mount.current.clientWidth / mount.current.clientHeight;
-      camera.updateProjectionMatrix();
+      if (!nativeCameraActive.current) {
+        camera.aspect = mount.current.clientWidth / mount.current.clientHeight;
+        camera.updateProjectionMatrix();
+      }
       renderer.setSize(mount.current.clientWidth, mount.current.clientHeight);
     };
     window.addEventListener("resize", resize);
@@ -376,7 +632,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       renderer.dispose();
       if (mount.current?.contains(renderer.domElement)) mount.current.removeChild(renderer.domElement);
       scene.traverse(o => {
-        if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
+        if ((o instanceof THREE.Mesh || o instanceof THREE.LineSegments) && !o.userData.shared) {
           o.geometry.dispose();
           const m = o.material;
           if (Array.isArray(m)) m.forEach(x => x.dispose()); else m.dispose();
@@ -384,10 +640,66 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       });
       sceneRef.current = null;
       cameraRef.current = null;
+      muzzleFlashRef.current = null;
       targets.current = [];
       ammoPickups.current = [];
     };
   }, [spawnTargets, playerCount]);
+
+  // Native ARCore supplies the real camera pose and projection. Three.js uses
+  // those exact matrices so enemies stay anchored in the tracked room.
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== "android") return;
+    let disposed = false;
+    void NativeAR.addListener("cameraFrame", frame => {
+      const camera = cameraRef.current;
+      if (!camera || frame.viewMatrix.length !== 16 || frame.projectionMatrix.length !== 16) return;
+      camera.matrixAutoUpdate = false;
+      camera.matrixWorldInverse.fromArray(frame.viewMatrix);
+      camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
+      camera.matrix.copy(camera.matrixWorld);
+      camera.position.setFromMatrixPosition(camera.matrixWorld);
+      camera.quaternion.setFromRotationMatrix(camera.matrixWorld);
+      camera.scale.setFromMatrixScale(camera.matrixWorld);
+      camera.userData.arProjection = new THREE.Matrix4().fromArray(frame.projectionMatrix);
+      camera.projectionMatrix.copy(camera.userData.arProjection);
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      camera.matrixWorldNeedsUpdate = false;
+
+      if (frame.groundPosition) {
+        arGroundPosition.current = new THREE.Vector3(...frame.groundPosition);
+        if (!arGroundLocked.current && sceneRef.current) {
+          spawnTargetsRef.current?.(sceneRef.current, targetCountRef.current);
+          arGroundLocked.current = true;
+          arSpawned.current = true;
+        }
+      } else if (!arSpawned.current && sceneRef.current) {
+        arGroundPosition.current = new THREE.Vector3(camera.position.x, camera.position.y - 1.45, camera.position.z);
+        spawnTargetsRef.current?.(sceneRef.current, targetCountRef.current);
+        arSpawned.current = true;
+      }
+    }).then(handle => {
+      if (disposed) void handle.remove();
+      else nativeFrameListener.current = handle;
+    }).catch(error => {
+      console.error("[realstrike] native AR frame listener failed", error);
+      setMessage("AR TRACKING BRIDGE FAILED");
+    });
+    void NativeAR.addListener("trackingChanged", event => {
+      if (event.state === "ready") setMessage("AR WORLD TRACKING LOCKED — ENEMIES IN YOUR SPACE");
+      else setMessage("AR TRACKING — " + event.message.toUpperCase());
+    }).then(handle => {
+      if (disposed) void handle.remove();
+      else nativeTrackingListener.current = handle;
+    }).catch(error => console.warn("[realstrike] tracking status listener failed", error));
+    return () => {
+      disposed = true;
+      void nativeFrameListener.current?.remove();
+      void nativeTrackingListener.current?.remove();
+      nativeFrameListener.current = null;
+      nativeTrackingListener.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (!channel || !playerId) return;
@@ -403,13 +715,18 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         const skin = new THREE.MeshStandardMaterial({ color: 0xb98c70, roughness: 0.9 });
         const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.85, 0.34), uniform);
         torso.position.y = 1.25;
+        torso.userData.remotePlayerId = payload.playerId;
+        torso.userData.hitZone = "body";
         avatar.add(torso);
         const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), skin);
         head.position.y = 1.86;
+        head.userData.remotePlayerId = payload.playerId;
+        head.userData.hitZone = "head";
         avatar.add(head);
         const pack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 0.18), dark);
         pack.position.set(0, 1.3, 0.24);
         avatar.add(pack);
+        avatar.userData.playerId = payload.playerId;
         avatar.userData.targetX = 0;
         avatar.userData.targetZ = 6;
         scene.add(avatar);
@@ -423,6 +740,18 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       if (typeof payload.heading === "number") avatar.rotation.y = -payload.heading * Math.PI / 180;
     };
     channel.on("broadcast", { event: "player_state" }, message => updateRemote(message.payload as { playerId?: string; latitude?: number; longitude?: number; heading?: number | null }));
+    channel.on("presence", { event: "sync" }, () => {
+      const activeIds = new Set<string>();
+      Object.entries(channel.presenceState()).forEach(([key, entries]) => {
+        (entries as Array<{ user_id?: string }>).forEach(entry => activeIds.add(entry.user_id ?? key));
+      });
+      remotePlayers.current.forEach((avatar, id) => {
+        if (!activeIds.has(id) && avatar.visible) {
+          avatar.visible = false;
+          setRemoteAliveCount(value => Math.max(0, value - 1));
+        }
+      });
+    });
     return () => {
       remotePlayers.current.forEach(avatar => sceneRef.current?.remove(avatar));
       remotePlayers.current.clear();
@@ -430,7 +759,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   }, [channel, playerId]);
 
   useEffect(() => {
-    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, 20) : 5);
+    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, 20) : 0);
   }, [mode, wave, spawnTargets, playerCount, zombiesReady]);
 
   useEffect(() => {
@@ -438,7 +767,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       window.clearTimeout(reloadTimer.current);
       reloadTimer.current = null;
     }
-    setAmmo(magazines.current[weapon] ?? WEAPONS[weapon].capacity);
+    setAmmo(magazines.current[weapon] ?? getWeaponStats(weapon).capacity);
     setReloading(false);
   }, [weapon]);
 
@@ -452,13 +781,30 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const camera = cameraRef.current;
     if (!camera) return;
     const view = new THREE.Group();
-    view.position.set(0.34, -0.27, -1.05);
-    view.rotation.set(0.02, 0.1, 0);
+    view.position.set(0.02, -0.22, -0.9);
+    view.rotation.set(0.02, 0.02, 0);
     camera.add(view);
     weaponView.current = view;
-    const long = WEAPONS[weapon].capacity <= 8 || weapon === "machinegun";
+    const long = getWeaponStats(weapon).capacity <= 8 || weapon === "machinegun";
     void loadGun(weapon, weapon.startsWith("pistol") ? 0.3 : long ? 0.66 : 0.48)
-      .then(gun => { view.add(gun); })
+      .then(gun => {
+        void loadArms().then(arms => {
+          view.add(arms);
+          const bones = arms.userData.bones as { rightSocket?: THREE.Bone } | undefined;
+          if (bones?.rightSocket) {
+            // The arm rig's right-hand socket is authored for a weapon; rotate the
+            // imported model so its muzzle follows the player's forward (-Z) axis.
+            gun.rotation.y = -Math.PI / 2;
+            gun.position.set(0, -0.02, -0.14);
+            bones.rightSocket.add(gun);
+          } else {
+            view.add(gun);
+          }
+        }).catch(error => {
+          console.warn("[realstrike] first-person arms unavailable; showing weapon only", error);
+          view.add(gun);
+        });
+      })
       .catch(error => { console.error("[realstrike] gun model failed", error); setMessage("WEAPON MODEL FAILED TO LOAD"); });
     return () => {
       if (weaponView.current === view) weaponView.current = null;
@@ -471,9 +817,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (!view) return;
     let frame = 0;
     let start = 0;
-    const basePosition = new THREE.Vector3(0.34, -0.27, -1.05);
-    const baseRotation = new THREE.Euler(0.02, 0.1, 0);
-    const duration = WEAPONS[weapon].reload;
+    const basePosition = new THREE.Vector3(0.02, -0.22, -0.9);
+    const baseRotation = new THREE.Euler(0.02, 0.02, 0);
+    const duration = getWeaponStats(weapon).reload;
     const animateReload = (time: number) => {
       if (!start) start = time;
       const progress = Math.min(1, (time - start) / duration);
@@ -481,10 +827,26 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const handShift = Math.sin(progress * Math.PI * 2);
       view.position.set(basePosition.x + 0.025 * dip, basePosition.y - 0.19 * dip, basePosition.z + 0.11 * dip);
       view.rotation.set(baseRotation.x + 0.22 * dip, baseRotation.y - 0.08 * dip, baseRotation.z + 0.12 * handShift);
+      const armRig = view.getObjectByName("player-arms") as THREE.Group | undefined;
+      const bones = armRig?.userData.bones as Record<string, THREE.Bone | undefined> | undefined;
+      const rest = armRig?.userData.restRotations as Record<string, THREE.Euler> | undefined;
+      if (bones && rest) {
+        if (bones.rightWrist && rest.rightWrist) bones.rightWrist.rotation.x = rest.rightWrist.x + 0.35 * dip;
+        if (bones.leftWrist && rest.leftWrist) bones.leftWrist.rotation.x = rest.leftWrist.x - 0.24 * dip;
+        if (bones.leftUpperArm && rest.leftUpperArm) bones.leftUpperArm.rotation.z = rest.leftUpperArm.z + 0.12 * handShift;
+      }
       if (progress < 1 && reloading) frame = requestAnimationFrame(animateReload);
       else {
         view.position.copy(basePosition);
         view.rotation.copy(baseRotation);
+        const armRig = view.getObjectByName("player-arms") as THREE.Group | undefined;
+        const bones = armRig?.userData.bones as Record<string, THREE.Bone | undefined> | undefined;
+        const rest = armRig?.userData.restRotations as Record<string, THREE.Euler> | undefined;
+        if (bones && rest) {
+          if (bones.rightWrist && rest.rightWrist) bones.rightWrist.rotation.copy(rest.rightWrist);
+          if (bones.leftWrist && rest.leftWrist) bones.leftWrist.rotation.copy(rest.leftWrist);
+          if (bones.leftUpperArm && rest.leftUpperArm) bones.leftUpperArm.rotation.copy(rest.leftUpperArm);
+        }
       }
     };
     if (reloading) frame = requestAnimationFrame(animateReload);
@@ -515,12 +877,36 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const playerHitCooldown = useRef(0);
   useEffect(() => {
     const attackTimer = window.setInterval(() => {
       const camera = cameraRef.current;
-      const active = targets.current.filter(t => !t.userData.dead);
-      if (!camera || !active.length || hp <= 0) return;
-      const attacker = active[Math.floor(Math.random() * active.length)];
+      if (!camera || hp <= 0) return;
+      const now = performance.now() / 1000;
+      if (now < playerHitCooldown.current) return;
+      const attackers = targets.current
+        .filter(target => {
+          if (target.userData.dead) return false;
+          const distance = Math.hypot(camera.position.x - target.position.x, camera.position.z - target.position.z);
+          const crowdRing = Math.floor(targets.current.indexOf(target) / 8);
+          const range = target.userData.kind === "DRONE" ? 2.85 : 2.05 + crowdRing * 0.72;
+          return distance <= range && (target.userData.nextAttackAt ?? 0) <= now;
+        })
+        .sort((a, b) => a.position.distanceTo(camera.position) - b.position.distanceTo(camera.position));
+      const attacker = attackers[0];
+      if (!attacker) return;
+
+      attacker.userData.nextAttackAt = now + (attacker.userData.kind === "DRONE" ? 1.2 : 1.45);
+      if (attacker.userData.kind === "ZOMBIE") {
+        const punchDuration = Number(attacker.userData.attackDuration) || 0.65;
+        attacker.userData.attackAnimationUntil = now + Math.min(0.9, Math.max(0.35, punchDuration));
+        setZombieMotion(attacker, "attack");
+      } else if (attacker.userData.kind === "DRONE") {
+        const strikeDuration = Number(attacker.userData.attackDuration) || 0.72;
+        attacker.userData.attackAnimationUntil = now + Math.min(0.95, Math.max(0.4, strikeDuration));
+        setDroneMotion(attacker, "attack");
+      }
+      playerHitCooldown.current = now + 0.82;
       const worldPos = attacker.position.clone();
       worldPos.y += attacker.userData.kind === "DRONE" ? 1.2 : 1.4;
       const projected = worldPos.project(camera);
@@ -537,16 +923,24 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       setIncomingFlash(true);
       if (incomingFlashTimer.current !== null) window.clearTimeout(incomingFlashTimer.current);
       incomingFlashTimer.current = window.setTimeout(() => setIncomingFlash(false), 430);
-      setMessage(hp <= damage ? "YOU ARE DOWN — MATCH OVER" : attacker.userData.kind === "RIVAL" ? "RIVAL ATTACK — DIRECTION MARKED" : "INCOMING HIT — DIRECTION MARKED");
-    }, mode === "survival" ? 4200 : 3600);
+      setMessage(hp <= damage ? "YOU ARE DOWN — MATCH OVER" : attacker.userData.kind === "RIVAL" ? "RIVAL STRIKE — DIRECTION MARKED" : "ENEMY ATTACK — DIRECTION MARKED");
+    }, 120);
     return () => window.clearInterval(attackTimer);
   }, [mode, hp, wave]);
 
   useEffect(() => () => {
     stream.current?.getTracks().forEach(track => track.stop());
     if (nativeCameraActive.current) {
-      void CameraPreview.stop().catch(() => undefined);
+      void NativeAR.stopSession().catch(() => undefined);
       nativeCameraActive.current = false;
+    }
+    if (cameraPreviewActive.current) {
+      void CameraPreview.stop().catch(() => undefined);
+      cameraPreviewActive.current = false;
+    }
+    if (deviceOrientationHandler.current) {
+      window.removeEventListener("deviceorientation", deviceOrientationHandler.current, true);
+      deviceOrientationHandler.current = null;
     }
     document.documentElement.style.backgroundColor = "";
     document.body.style.backgroundColor = "";
@@ -554,26 +948,74 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (root) root.style.backgroundColor = "";
   }, []);
 
+  async function startCameraOverlayFallback() {
+    await CameraPreview.start({
+      position: "rear",
+      toBack: true,
+      width: window.screen.width,
+      height: window.screen.height,
+      disableAudio: true,
+      lockAndroidOrientation: true
+    });
+    cameraPreviewActive.current = true;
+    document.documentElement.style.backgroundColor = "transparent";
+    document.body.style.backgroundColor = "transparent";
+    const root = document.getElementById("root");
+    if (root) root.style.backgroundColor = "transparent";
+    const camera = cameraRef.current;
+    if (camera) {
+      camera.matrixAutoUpdate = true;
+      camera.position.set(0, 1.55, 6);
+      camera.rotation.set(0, 0, 0);
+      camera.fov = 65;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);
+      delete camera.userData.arProjection;
+      if (deviceOrientationHandler.current) {
+        window.removeEventListener("deviceorientation", deviceOrientationHandler.current, true);
+      }
+      const zee = new THREE.Vector3(0, 0, 1);
+      const euler = new THREE.Euler();
+      const q0 = new THREE.Quaternion();
+      const q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2);
+      const onOrientation = (event: DeviceOrientationEvent) => {
+        if (event.alpha === null || event.beta === null || event.gamma === null) return;
+        const screenAngle = (window.screen.orientation?.angle ?? 0) * Math.PI / 180;
+        euler.set(
+          THREE.MathUtils.degToRad(event.beta),
+          THREE.MathUtils.degToRad(event.alpha),
+          -THREE.MathUtils.degToRad(event.gamma),
+          "YXZ"
+        );
+        camera.quaternion.setFromEuler(euler);
+        camera.quaternion.multiply(q1);
+        camera.quaternion.multiply(q0.setFromAxisAngle(zee, -screenAngle));
+        camera.updateMatrixWorld(true);
+      };
+      deviceOrientationHandler.current = onOrientation;
+      window.addEventListener("deviceorientation", onOrientation, true);
+    }
+    setCameraOn(true);
+    setMessage("LIVE CAMERA OVERLAY — ARCORE WORLD TRACKING UNAVAILABLE ON THIS DEVICE");
+  }
+
   async function enableCamera() {
     try {
-      if (Capacitor.isNativePlatform()) {
-        await CameraPreview.start({
-          position: "rear",
-          width: Math.max(1, Math.round(window.innerWidth)),
-          height: Math.max(1, Math.round(window.innerHeight)),
-          x: 0,
-          y: 0,
-          enableOpacity: true,
-          enableZoom: true,
-          toBack: true,
-          lockAndroidOrientation: true,
-          disableAudio: true
-        });
+      if (Capacitor.getPlatform() === "android") {
+        const capability = await NativeAR.isSupported().catch(() => ({ supported: false, backend: "unavailable" }));
+        if (!capability.supported) {
+          await startCameraOverlayFallback();
+          return;
+        }
+        arGroundPosition.current = null;
+        arGroundLocked.current = false;
+        arSpawned.current = false;
         nativeCameraActive.current = true;
         document.documentElement.style.backgroundColor = "transparent";
         document.body.style.backgroundColor = "transparent";
         const root = document.getElementById("root");
         if (root) root.style.backgroundColor = "transparent";
+        await NativeAR.startSession();
       } else {
         if (!navigator.mediaDevices?.getUserMedia) {
           setMessage("CAMERA NEEDS HTTPS AND A SUPPORTED BROWSER");
@@ -591,8 +1033,20 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       setCameraOn(true);
       setMessage("CAMERA ACTIVE — STAY IN A CLEAR, PRIVATE PLAY AREA");
     } catch (error) {
+      if (nativeCameraActive.current) {
+        nativeCameraActive.current = false;
+        try { await NativeAR.stopSession(); } catch {}
+      }
+      if (Capacitor.getPlatform() === "android" && !cameraPreviewActive.current) {
+        try {
+          await startCameraOverlayFallback();
+          return;
+        } catch (fallbackError) {
+          console.error("[realstrike] camera overlay fallback failed", fallbackError);
+        }
+      }
       const detail = error instanceof Error ? error.message : "permission denied or camera unavailable";
-      setMessage("CAMERA FAILED — " + detail.slice(0, 54).toUpperCase());
+      setMessage("CAMERA FAILED — " + detail.slice(0, 58).toUpperCase());
     }
   }
 
@@ -609,14 +1063,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     try {
       const ctx = (audio.current ??= new AudioContext());
       void ctx.resume();
-      const length = WEAPONS[kind].auto ? 0.09 : WEAPONS[kind].capacity <= 8 ? 0.45 : 0.18;
+      const length = getWeaponStats(kind).auto ? 0.09 : getWeaponStats(kind).capacity <= 8 ? 0.45 : 0.18;
       const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 3);
       const source = ctx.createBufferSource();
       const filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.value = WEAPONS[kind].capacity <= 8 ? 1300 : 2600;
+      filter.frequency.value = getWeaponStats(kind).capacity <= 8 ? 1300 : 2600;
       source.buffer = buffer;
       source.connect(filter).connect(ctx.destination);
       source.start();
@@ -627,12 +1081,18 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
 
   const fire = useCallback(() => {
     const now = performance.now();
-    const stats = WEAPONS[weapon];
+    const stats = getWeaponStats(weapon);
     if (reloading || now - lastShot.current < stats.cooldown) return;
     lastShot.current = now;
+    weaponRecoil.current = Math.min(0.17, weaponRecoil.current + (stats.recoilScale ?? 1) * (stats.scope ? 0.13 : stats.capacity <= 8 ? 0.095 : 0.065));
     if (ammo <= 0) { setMessage(reserveAmmo > 0 ? "MAGAZINE EMPTY — RELOAD" : "NO AMMUNITION — FIND AN AMMO CACHE"); return; }
     setAmmo(a => Math.max(0, a - 1));
     shotSound(weapon);
+    const flash = muzzleFlashRef.current;
+    if (flash) {
+      flash.intensity = 5.5;
+      window.setTimeout(() => { if (muzzleFlashRef.current === flash) flash.intensity = 0; }, 48);
+    }
     navigator.vibrate?.(25);
     const scene = sceneRef.current;
     if (!scene) return;
@@ -641,6 +1101,62 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     raycaster.current.setFromCamera(aim.current, camera);
     const live = targets.current.filter(t => !t.userData.dead);
     const hits = raycaster.current.intersectObjects(live, true);
+    const playerHits = mode === "battle"
+      ? raycaster.current.intersectObjects(Array.from(remotePlayers.current.values()).filter(avatar => avatar.visible), true)
+          .filter(hit => typeof hit.object.userData.remotePlayerId === "string")
+      : [];
+    const playerHit = playerHits[0];
+    const playerHitFirst = !!playerHit && (!hits[0] || playerHit.distance < hits[0].distance);
+    const firstHit = playerHitFirst ? playerHit : hits[0];
+    const tracerStart = new THREE.Vector3();
+    if (weaponView.current) weaponView.current.getWorldPosition(tracerStart);
+    else camera.getWorldPosition(tracerStart);
+    const tracerEnd = firstHit?.point.clone() ?? camera.position.clone().addScaledVector(raycaster.current.ray.direction, 22);
+    const tracerGeometry = new THREE.BufferGeometry().setFromPoints([tracerStart, tracerEnd]);
+    const tracerMaterial = new THREE.LineBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.88 });
+    const tracer = new THREE.Line(tracerGeometry, tracerMaterial);
+    scene.add(tracer);
+    window.setTimeout(() => {
+      scene.remove(tracer);
+      tracerGeometry.dispose();
+      tracerMaterial.dispose();
+    }, 72);
+    if (firstHit) {
+      const impactGeometry = new THREE.SphereGeometry(0.055, 7, 6);
+      const impactMaterial = new THREE.MeshBasicMaterial({ color: 0xffa94f });
+      const impact = new THREE.Mesh(impactGeometry, impactMaterial);
+      impact.position.copy(firstHit.point);
+      scene.add(impact);
+      window.setTimeout(() => {
+        scene.remove(impact);
+        impactGeometry.dispose();
+        impactMaterial.dispose();
+      }, 115);
+    }
+    if (playerHitFirst && playerHit) {
+      const victimId = String(playerHit.object.userData.remotePlayerId);
+      const isHeadshot = playerHit.object.userData.hitZone === "head";
+      const damage = isHeadshot ? stats.headshot : stats.damage;
+      if (channel && victimId !== playerId) {
+        void channel.send({
+          type: "broadcast",
+          event: "pvp_hit",
+          payload: { targetPlayerId: victimId, shooterId: playerId, damage }
+        });
+      }
+      const projectedHit = playerHit.point.clone().project(camera);
+      setHitNumber({
+        left: THREE.MathUtils.clamp((projectedHit.x * 0.5 + 0.5) * 100, 5, 95),
+        top: THREE.MathUtils.clamp((-projectedHit.y * 0.5 + 0.5) * 100, 8, 88),
+        damage,
+        headshot: isHeadshot,
+        key: performance.now()
+      });
+      if (hitNumberTimer.current !== null) window.clearTimeout(hitNumberTimer.current);
+      hitNumberTimer.current = window.setTimeout(() => setHitNumber(null), 850);
+      setMessage(isHeadshot ? "PLAYER HEADSHOT" : "PLAYER HIT");
+      return;
+    }
     if (!hits.length) { setMessage("SHOT MISSED — ADJUST YOUR AIM"); return; }
     const target = (hits[0].object.userData.target || hits[0].object.parent) as Target;
     if (!target || target.userData.dead) return;
@@ -667,10 +1183,16 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       for (const other of targets.current) {
         if (other === target || other.userData.dead || other.position.distanceTo(target.position) > stats.blast) continue;
         other.userData.hp -= 80;
+        if (other.userData.hp > 0 && other.userData.kind === "ZOMBIE") {
+          other.userData.hitUntil = performance.now() / 1000 + 0.38;
+          setZombieMotion(other, "hit");
+        } else if (other.userData.hp > 0 && other.userData.kind === "DRONE") {
+          other.userData.hitUntil = performance.now() / 1000 + 0.32;
+          setDroneMotion(other, "hit");
+        }
         if (channel && mode === "survival") void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex: targets.current.indexOf(other), damage: 80, playerId } });
         if (other.userData.hp <= 0) {
-          other.userData.dead = true;
-          other.visible = false;
+          markTargetDead(other);
           setScore(s => s + 100);
           setKills(k => k + 1);
           onKill?.(other.userData.kind);
@@ -682,6 +1204,13 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const targetIndex = targets.current.indexOf(target);
     if (channel && mode === "survival" && targetIndex >= 0) void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex, damage, playerId } });
     target.userData.hp -= damage;
+    if (target.userData.hp > 0 && target.userData.kind === "ZOMBIE") {
+      target.userData.hitUntil = performance.now() / 1000 + 0.38;
+      setZombieMotion(target, "hit");
+    } else if (target.userData.hp > 0 && target.userData.kind === "DRONE") {
+      target.userData.hitUntil = performance.now() / 1000 + 0.32;
+      setDroneMotion(target, "hit");
+    }
     if (target.userData.healthFill) {
       const ratio = Math.max(0,target.userData.hp / target.userData.maxHp);
       target.userData.healthFill.scale.x = ratio;
@@ -689,8 +1218,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       (target.userData.healthFill.material as THREE.MeshBasicMaterial).color.set(ratio > 0.5 ? 0x49d17d : ratio > 0.25 ? 0xffc247 : 0xff4141);
     }
     if (target.userData.hp <= 0) {
-      target.userData.dead = true;
-      target.visible = false;
+      markTargetDead(target);
       setScore(s => s + (target.userData.kind === "DRONE" ? 150 : target.userData.kind === "RIVAL" ? 200 : 100));
       setKills(k => k + 1);
       onKill?.(target.userData.kind);
@@ -716,7 +1244,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const pullTrigger = () => {
     releaseTrigger();
     fireRef.current();
-    if (WEAPONS[weapon].auto) trigger.current = window.setInterval(() => fireRef.current(), WEAPONS[weapon].cooldown + 5);
+    if (getWeaponStats(weapon).auto) trigger.current = window.setInterval(() => fireRef.current(), getWeaponStats(weapon).cooldown + 5);
   };
   useEffect(() => releaseTrigger, [weapon]);
 
@@ -763,6 +1291,13 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           const targetIndex = targets.current.indexOf(target);
           if (channel && mode === "survival" && targetIndex >= 0) void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex, damage: 80, playerId } });
           target.userData.hp -= 80;
+          if (target.userData.hp > 0 && target.userData.kind === "ZOMBIE") {
+            target.userData.hitUntil = performance.now() / 1000 + 0.38;
+            setZombieMotion(target, "hit");
+          } else if (target.userData.hp > 0 && target.userData.kind === "DRONE") {
+            target.userData.hitUntil = performance.now() / 1000 + 0.32;
+            setDroneMotion(target, "hit");
+          }
           if (target.userData.healthFill) {
             const ratio = Math.max(0,target.userData.hp / target.userData.maxHp);
             target.userData.healthFill.scale.x = ratio;
@@ -770,8 +1305,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
             (target.userData.healthFill.material as THREE.MeshBasicMaterial).color.set(ratio > 0.5 ? 0x49d17d : ratio > 0.25 ? 0xffc247 : 0xff4141);
           }
           if (target.userData.hp <= 0) {
-            target.userData.dead = true;
-            target.visible = false;
+            markTargetDead(target);
             setScore(value => value + (target.userData.kind === "DRONE" ? 150 : target.userData.kind === "RIVAL" ? 200 : 100));
             setKills(value => value + 1);
             onKill?.(target.userData.kind);
@@ -784,18 +1318,18 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   }
 
   function reload() {
-    if (reloading || ammo >= WEAPONS[weapon].capacity || reserveAmmo <= 0 || hp <= 0) return;
+    if (reloading || ammo >= getWeaponStats(weapon).capacity || reserveAmmo <= 0 || hp <= 0) return;
     setReloading(true);
     setMessage("RELOADING — COVER YOURSELF");
     if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
     reloadTimer.current = window.setTimeout(() => {
-      const needed = WEAPONS[weapon].capacity - ammo;
+      const needed = getWeaponStats(weapon).capacity - ammo;
       const loaded = Math.min(needed, reserveAmmo);
-      setAmmo(current => Math.min(WEAPONS[weapon].capacity, current + loaded));
+      setAmmo(current => Math.min(getWeaponStats(weapon).capacity, current + loaded));
       setReserveAmmo(current => Math.max(0, current - loaded));
       setReloading(false);
       setMessage("MAGAZINE READY — " + loaded + " ROUNDS LOADED");
-    }, WEAPONS[weapon].reload);
+    }, getWeaponStats(weapon).reload);
   }
 
   function changeMode(next: Mode) {
@@ -804,11 +1338,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     setScore(0);
     setKills(0);
     setHp(100);
+    hpRef.current = 100;
     setDamageArrow(null);
     setGrenades(2);
     magazines.current = {};
-    setAmmo(WEAPONS[weapon].capacity);
-    setReserveAmmo(WEAPONS[weapon].capacity * 4);
+    setAmmo(getWeaponStats(weapon).capacity);
+    setReserveAmmo(getWeaponStats(weapon).capacity * 4);
     setReloading(false);
     if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
     setGrenadeThrowing(false);
@@ -821,8 +1356,39 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (!cameraOn) return enableCamera();
     try {
       if (nativeCameraActive.current) {
-        await CameraPreview.stop();
+        await NativeAR.stopSession();
         nativeCameraActive.current = false;
+        arGroundPosition.current = null;
+        arGroundLocked.current = false;
+        arSpawned.current = false;
+        const camera = cameraRef.current;
+        if (camera) {
+          camera.matrixAutoUpdate = true;
+          camera.position.set(0, 1.55, 6);
+          camera.rotation.set(0, 0, 0);
+          camera.fov = 65;
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld(true);
+          delete camera.userData.arProjection;
+        }
+      }
+      if (cameraPreviewActive.current) {
+        await CameraPreview.stop();
+        cameraPreviewActive.current = false;
+      }
+      if (deviceOrientationHandler.current) {
+        window.removeEventListener("deviceorientation", deviceOrientationHandler.current, true);
+        deviceOrientationHandler.current = null;
+      }
+      const stoppedCamera = cameraRef.current;
+      if (stoppedCamera) {
+        stoppedCamera.matrixAutoUpdate = true;
+        stoppedCamera.position.set(0, 1.55, 6);
+        stoppedCamera.rotation.set(0, 0, 0);
+        stoppedCamera.fov = 65;
+        stoppedCamera.updateProjectionMatrix();
+        stoppedCamera.updateMatrixWorld(true);
+        delete stoppedCamera.userData.arProjection;
       }
       stream.current?.getTracks().forEach(track => track.stop());
       stream.current = null;
@@ -848,9 +1414,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       <div className="match-label"><b>{mode === "survival" ? "SURVIVAL OPS" : "BATTLE ROYALE"}</b><span>SECTOR 07</span></div>
       <div className="top-hud">
         <div className="health"><small>PLAYER HEALTH</small><strong>{hp} HP</strong><div className="bar"><span style={{ width: hp + "%" }} /></div></div>
-        <div className="score"><small>{mode === "survival" ? "WAVE " + wave : "RIVALS ELIMINATED"}</small><strong>{mode === "survival" ? String(wave).padStart(2, "0") : kills.toString().padStart(2, "0")}</strong>{mode === "battle" && <small className="points">ALIVE {targets.current.filter(t => !t.userData.dead).length + (hp > 0 ? 1 : 0)}</small>}<small className="points">SCORE {score.toString().padStart(5, "0")}</small></div>
+        <div className="score"><small>{mode === "survival" ? "WAVE " + wave : "RIVALS ELIMINATED"}</small><strong>{mode === "survival" ? String(wave).padStart(2, "0") : kills.toString().padStart(2, "0")}</strong>{mode === "battle" && <small className="points">ALIVE {remoteAliveCount + (hp > 0 ? 1 : 0)}</small>}<small className="points">SCORE {score.toString().padStart(5, "0")}</small></div>
       </div>
-      {aimMode && WEAPONS[weapon].scope && <div className="sniper-scope" aria-label="Sniper scope, approximately four-times virtual magnification"><div className="scope-reticle"><i /><b /><em /></div><span className="scope-magnification">4× OPTIC</span><span className="scope-range">RANGE VIEW</span></div>}
+      {aimMode && getWeaponStats(weapon).scope && <div className="sniper-scope" aria-label="Sniper scope, approximately four-times virtual magnification"><div className="scope-reticle"><i /><b /><em /></div><span className="scope-magnification">4× OPTIC</span><span className="scope-range">RANGE VIEW</span></div>}
       <div className="crosshair" style={{ left: aimPoint.x + "%", top: aimPoint.y + "%" }}><span /><span /></div>
       {incomingFlash && <div className="incoming-damage-flash" aria-label="You have been hit" />}
       {hitNumber && <div key={hitNumber.key} className={hitNumber.headshot ? "damage-number headshot" : "damage-number"} style={{left: hitNumber.left + "%", top: hitNumber.top + "%"}}><strong>{hitNumber.damage}</strong><small>{hitNumber.headshot ? "HEADSHOT" : "DAMAGE"}</small></div>}
@@ -862,15 +1428,15 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       {explosion && <div className="grenade-blast" /> }
     </section>
     <section className="controls match-controls">
-      <div className="mode-tabs match-mode-tabs">
+      {!modeLocked && <div className="mode-tabs match-mode-tabs">
         <button className={mode === "survival" ? "active" : ""} onClick={() => changeMode("survival")}>SURVIVAL</button>
         <button className={mode === "battle" ? "active" : ""} onClick={() => changeMode("battle")}>BATTLE ROYALE</button>
-      </div>
-      <div className="weapon-row match-weapon-row">{loadout.map((w, i) => <button key={w} onClick={() => selectWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {WEAPONS[w].label}<small>{WEAPONS[w].damage} BODY / {WEAPONS[w].headshot} HEAD</small></button>)}</div>
-      <div className={reloading ? "ammo-row match-ammo-row is-reloading" : "ammo-row match-ammo-row"}><span>{WEAPONS[weapon].label}</span><strong>{ammo} / {WEAPONS[weapon].capacity}</strong><small className="reserve-count">+{reserveAmmo}</small><button className="reload" onClick={reload} disabled={reloading || ammo >= WEAPONS[weapon].capacity || reserveAmmo <= 0}>{reloading ? "RELOADING..." : "RELOAD"}</button></div>
+      </div>}
+      <div className="weapon-row match-weapon-row">{loadout.map((w, i) => <button key={w} onClick={() => selectWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {getWeaponStats(w).label}<small>{getWeaponStats(w).damage} BODY / {getWeaponStats(w).headshot} HEAD</small></button>)}</div>
+      <div className={reloading ? "ammo-row match-ammo-row is-reloading" : "ammo-row match-ammo-row"}><span>{getWeaponStats(weapon).label}</span><strong>{ammo} / {getWeaponStats(weapon).capacity}</strong><small className="reserve-count">+{reserveAmmo}</small><button className="reload" onClick={reload} disabled={reloading || ammo >= getWeaponStats(weapon).capacity || reserveAmmo <= 0}>{reloading ? "RELOADING..." : "RELOAD"}</button></div>
       <div className="action-row match-action-row"><button className="secondary" onClick={toggleCamera}>{cameraOn ? "TURN CAMERA OFF" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
       {hp <= 0 && <button className="restart" onClick={() => changeMode(mode)}>RESTART {mode === "survival" ? "SURVIVAL" : "BATTLE ROYALE"}</button>}
-      <p className="notice">Ammo caches spawn around the range. Tap a glowing supply case to collect 18 reserve rounds. Reloading takes time and only transfers rounds from reserve ammunition. PvE waves scale enemy count with the selected squad size (1–4) and wave number. Zombies and drones both award leaderboard kills. Shared enemy health, positions and combat still need their realtime multiplayer layer.</p>
+      <p className="notice">Ammo caches spawn around the range. Tap a glowing supply case to collect 18 reserve rounds. Reloading transfers rounds from reserve ammunition. Co-op shares enemy damage; Battle Royale targets connected room players. Player positions are GPS-relative and combat is client-broadcast, so server-authoritative validation and shared AR anchors remain release blockers.</p>
     </section>
   </main>;
 }

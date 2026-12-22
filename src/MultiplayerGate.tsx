@@ -77,7 +77,7 @@ export default function MultiplayerGate() {
 
   useEffect(() => {
     if (!room || !session?.user) return;
-    const current = supabase.channel("room:" + room.id, { config: { presence: { key: session.user.id } } });
+    const current = supabase.channel("room:" + room.id, { config: { presence: { key: session.user.id }, broadcast: { self: true } } });
     channel.current = current;
     current.on("presence", { event: "sync" }, () => {
       const users = new Set<string>();
@@ -85,7 +85,9 @@ export default function MultiplayerGate() {
         if (typeof entry?.user_id === "string") users.add(entry.user_id);
       });
       setOnline(users.size);
-    }).subscribe(async (status, err) => {
+    });
+    current.on("broadcast", { event: "match_start" }, () => setLaunched(true));
+    current.subscribe(async (status, err) => {
       if (status === "SUBSCRIBED") {
         const trackStatus = await current.track({ user_id: session.user.id, username, joined_at: new Date().toISOString() });
         if (trackStatus !== "ok") setNotice("LOBBY PRESENCE FAILED: " + trackStatus);
@@ -189,6 +191,33 @@ export default function MultiplayerGate() {
     finally { setBusy(false); }
   }
 
+  async function deployRoom() {
+    if (!room || !session?.user || !canDeploy || room.host_user_id !== session.user.id) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.from("game_rooms").update({ status: "in_progress" })
+        .eq("id", room.id).eq("status", "waiting");
+      if (error) {
+        setNotice("MATCH START FAILED: " + error.message);
+        return;
+      }
+      const sent = await channel.current?.send({
+        type: "broadcast",
+        event: "match_start",
+        payload: { hostId: session.user.id }
+      });
+      if (sent !== "ok") {
+        setNotice("MATCH START SIGNAL FAILED — CHECK CONNECTION");
+        return;
+      }
+      setLaunched(true);
+    } catch (error) {
+      setNotice("MATCH START FAILED: " + String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function leaveRoom() {
     if (!room || !session?.user) return;
     setBusy(true);
@@ -203,24 +232,26 @@ export default function MultiplayerGate() {
     else void refreshLeaderboard();
   }
 
+  const roomOverCapacity = !!room && online > room.max_players;
+  const canDeploy = !!room && online === room.max_players && (room.mode !== "duel" || online >= 2);
   const status = <p role="status" aria-live="polite" className={notice.includes("FAILED") || notice.includes("NOT AVAILABLE") || notice.includes("MUST BE") ? "rs-status bad" : "rs-status"}>{notice}</p>;
 
   if (launched && room && !loadout) return <Armory onDeploy={setLoadout} onBack={() => void leaveRoom()} />;
 
   if (launched && room && loadout) return <>
-    <Game loadout={loadout} autoCamera playerCount={room.max_players} channel={gameChannel} playerId={session?.user.id ?? ""} onKill={() => void recordKill()} onExit={() => void leaveRoom()} />
+    <Game loadout={loadout} autoCamera playerCount={room.max_players} channel={gameChannel} playerId={session?.user.id ?? ""} initialMode={room.mode === "duel" ? "battle" : "survival"} modeLocked onKill={() => void recordKill()} onExit={() => void leaveRoom()} />
     {room.max_players > 1 && <div className="rs-room-badge">ROOM {room.room_code} · {online} CONNECTED</div>}
   </>;
 
   if (room) return <main className="rs-screen">
     <header className="rs-top"><div className="rs-logo">REAL<b>STRIKE</b></div>{status}</header>
     <div className="rs-squad">
-      <small>SQUAD CODE</small>
+      <small>{room.mode === "duel" ? "BATTLE ROYALE ROOM" : "SQUAD CODE"}</small>
       <div className="rs-code">{room.room_code}</div>
       <p>{online} / {room.max_players} CONNECTED</p>
       <div className="rs-row">
         <button className="rs-btn ghost" disabled={busy} onClick={() => void leaveRoom()}>LEAVE</button>
-        <button className="rs-btn" disabled={busy || room.mode !== "survival" || online < room.max_players} onClick={() => setLaunched(true)}>{room.mode !== "survival" ? "PVP IN DEVELOPMENT" : online >= room.max_players ? "DEPLOY" : "WAITING FOR SQUAD"}</button>
+        <button className="rs-btn" disabled={busy || !canDeploy || room.host_user_id !== session?.user.id} onClick={() => void deployRoom()}>{roomOverCapacity ? "ROOM FULL — LEAVE" : room.host_user_id !== session?.user.id ? "WAITING FOR HOST" : canDeploy ? "DEPLOY" : "WAITING FOR PLAYERS"}</button>
       </div>
     </div>
   </main>;
@@ -248,10 +279,16 @@ export default function MultiplayerGate() {
           <button className="rs-btn ghost" disabled={busy || code.length !== 6}>JOIN</button>
         </form>
       </div>
+      <div className="rs-card squad battle-card">
+        <span>ONLINE PVP</span><strong>BATTLE ROYALE</strong>
+        <div className="rs-row">{[2, 3, 4].map(n => <button key={n} className={squadSize === n ? "rs-chip on" : "rs-chip"} onClick={() => setSquadSize(n)}>{n}P</button>)}</div>
+        <button className="rs-btn" disabled={busy} onClick={() => void createRoom("duel", squadSize)}>CREATE MATCH</button>
+        <em>Join a room code to fight nearby players.</em>
+      </div>
       <section className="rs-card board">
         <div className="rs-row between"><span>TOP PLAYERS</span><button className="rs-chip" onClick={() => void refreshLeaderboard()}>↻</button></div>
         <ol>{leaderboard.map((player, index) => <li key={player.username}><b>{index + 1}</b><span>{player.username}</span><strong>{Number(player.total_kills).toLocaleString()}</strong></li>)}</ol>
-        <em>Player-versus-player modes are still in development.</em>
+        <em>Battle Royale rooms support 2–4 connected players.</em>
       </section>
     </div>}
   </main>;
