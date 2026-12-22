@@ -7,7 +7,10 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "android:sync": "npm run build && cap sync android"
+    "android:sync": "npm run build && cap sync android",
+    "predev": "node scripts/download-game-assets.mjs",
+    "prebuild": "node scripts/download-game-assets.mjs",
+    "assets:download": "node scripts/download-game-assets.mjs"
   },
   "dependencies": {
     "@capacitor/android": "6.2.1",
