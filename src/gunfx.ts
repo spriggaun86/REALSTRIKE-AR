@@ -15,9 +15,9 @@ export function setupGunLighting(renderer: THREE.WebGLRenderer, scene: THREE.Sce
 
 // The bundled gun models are flat "unlit" colours; these are lit replacements by material name.
 const FINISHES: Record<string, THREE.MeshStandardMaterialParameters> = {
-  dark: { color: 0x17191c, metalness: 0.85, roughness: 0.38 },
-  greyDark: { color: 0x2b3138, metalness: 0.9, roughness: 0.3 },
-  grey: { color: 0x6d7882, metalness: 0.95, roughness: 0.24 },
+  dark: { color: 0x3a4048, metalness: 0.8, roughness: 0.32 },
+  greyDark: { color: 0x59636d, metalness: 0.9, roughness: 0.3 },
+  grey: { color: 0x9aa6b0, metalness: 0.95, roughness: 0.24 },
   _defaultMat: { color: 0x8a9096, metalness: 0.9, roughness: 0.3 },
   wood: { color: 0x5a321b, metalness: 0.05, roughness: 0.52 },
   sand: { color: 0x9a8058, metalness: 0.35, roughness: 0.55 },
