@@ -33,6 +33,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
   const hitNumberTimer = useRef<number | null>(null);
   const aim = useRef(new THREE.Vector2(0, 0));
   const lastShot = useRef(0);
+  const localGps = useRef<{ latitude: number; longitude: number; heading: number | null } | null>(null);
+  const remotePlayers = useRef(new Map<string, THREE.Group>());
   const [aimMode, setAimMode] = useState(false);
   const [movementSpeed, setMovementSpeed] = useState(0);
   const [movementState, setMovementState] = useState("STATIONARY");
@@ -82,12 +84,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
         const speed = typeof position.coords.speed === "number" && Number.isFinite(position.coords.speed) ? Math.max(0, position.coords.speed) : 0;
         setMovementSpeed(speed);
         setMovementState(speed < 0.35 ? "STATIONARY" : speed < 2.0 ? "WALKING" : "RUNNING");
+        localGps.current = { latitude: position.coords.latitude, longitude: position.coords.longitude, heading: position.coords.heading };
+        if (channel && playerId) void channel.send({ type: "broadcast", event: "player_state", payload: { playerId, latitude: position.coords.latitude, longitude: position.coords.longitude, heading: position.coords.heading, speed } });
       },
       () => setMovementState("MOVEMENT PERMISSION NEEDED"),
       { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
     );
     return () => navigator.geolocation.clearWatch(watchId);
-  }, []);
+  }, [channel, playerId]);
   const spawnTargets = useCallback((scene: THREE.Scene, count: number) => {
     targets.current.forEach(t => {
       scene.remove(t);
@@ -329,6 +333,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
         camera.updateProjectionMatrix();
       }
       ammoPickups.current.forEach((cache, index) => { if (cache.visible) { cache.rotation.y += 0.72 * delta; cache.position.y = 0.2 + Math.sin(now * 1.8 + index) * 0.035; } });
+      remotePlayers.current.forEach(avatar => {
+        avatar.position.x = THREE.MathUtils.damp(avatar.position.x, avatar.userData.targetX ?? 0, 7, delta);
+        avatar.position.z = THREE.MathUtils.damp(avatar.position.z, avatar.userData.targetZ ?? 6, 7, delta);
+      });
       targets.current.forEach((target, index) => {
         if (target.userData.dead) return;
         if (target.userData.kind === "DRONE") {
@@ -372,6 +380,47 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
       ammoPickups.current = [];
     };
   }, [spawnTargets, aimMode, playerCount]);
+
+  useEffect(() => {
+    if (!channel || !playerId) return;
+    const updateRemote = (payload: { playerId?: string; latitude?: number; longitude?: number; heading?: number | null }) => {
+      if (!payload.playerId || payload.playerId === playerId || typeof payload.latitude !== "number" || typeof payload.longitude !== "number") return;
+      const scene = sceneRef.current;
+      if (!scene || !localGps.current) return;
+      let avatar = remotePlayers.current.get(payload.playerId);
+      if (!avatar) {
+        avatar = new THREE.Group();
+        const uniform = new THREE.MeshStandardMaterial({ color: 0x3b91b8, roughness: 0.8 });
+        const dark = new THREE.MeshStandardMaterial({ color: 0x17232b, roughness: 0.9 });
+        const skin = new THREE.MeshStandardMaterial({ color: 0xb98c70, roughness: 0.9 });
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.85, 0.34), uniform);
+        torso.position.y = 1.25;
+        avatar.add(torso);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), skin);
+        head.position.y = 1.86;
+        avatar.add(head);
+        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 0.18), dark);
+        pack.position.set(0, 1.3, 0.24);
+        avatar.add(pack);
+        avatar.userData.targetX = 0;
+        avatar.userData.targetZ = 6;
+        scene.add(avatar);
+        remotePlayers.current.set(payload.playerId, avatar);
+      }
+      const latScale = 111320;
+      const east = (payload.longitude - localGps.current.longitude) * latScale * Math.cos(localGps.current.latitude * Math.PI / 180);
+      const north = (payload.latitude - localGps.current.latitude) * latScale;
+      avatar.userData.targetX = THREE.MathUtils.clamp(east, -35, 35);
+      avatar.userData.targetZ = THREE.MathUtils.clamp(6 - north, -35, 45);
+      if (typeof payload.heading === "number") avatar.rotation.y = -payload.heading * Math.PI / 180;
+    };
+    channel.on("broadcast", { event: "player_state" }, message => updateRemote(message.payload as { playerId?: string; latitude?: number; longitude?: number; heading?: number | null }));
+    return () => {
+      channel.off("broadcast", { event: "player_state" });
+      remotePlayers.current.forEach(avatar => sceneRef.current?.remove(avatar));
+      remotePlayers.current.clear();
+    };
+  }, [channel, playerId]);
 
   useEffect(() => {
     if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, 20) : 5);
