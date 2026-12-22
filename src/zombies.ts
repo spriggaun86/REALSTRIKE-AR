@@ -1,39 +1,52 @@
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 
-// Primary infected character: CC0 "Infected Runner, Jointed" from 3DAssets.dev.
-// Its three GLTF clips are used for idle/locomotion reactions. If the CDN is
-// unavailable, the local KayKit skeletons remain a fallback, not the preferred zombie.
-const INFECTED_RUNNER_URL = "https://cdn.3dassets.dev/assets/32707/v1/model.glb";
-const FILES = ["Skeleton_Minion", "Skeleton_Warrior", "Skeleton_Rogue", "Skeleton_Mage"];
+// CC0 rigged zombie characters plus MIT locomotion clips from models.codelove.in.
+// The prebuild asset script packages these locally so the APK does not depend on a
+// third-party CDN at match time.
+const ZOMBIE_ASSET = "./models/zombies/";
 const loaded: GLTF[] = [];
-let infectedRunner: GLTF | null = null;
 let loading: Promise<void> | null = null;
 
+async function loadClip(loader: GLTFLoader, file: string, name: string) {
+  const gltf = await loader.loadAsync(ZOMBIE_ASSET + file);
+  const clip = gltf.animations[0];
+  if (!clip) throw new Error(`Missing ${name} animation in ${file}`);
+  const copy = clip.clone();
+  copy.name = name;
+  return copy;
+}
+
 export function loadZombies() {
-  const loader = new GLTFLoader();
-  return (loading ??= loader.loadAsync(INFECTED_RUNNER_URL)
-    .then(model => {
-      infectedRunner = model;
-      loaded.push(model);
-    })
-    .catch(async remoteError => {
-      console.warn("[realstrike] remote infected model unavailable; using local fallback", remoteError);
-      const models = await Promise.all(FILES.map(name => loader.loadAsync(`./models/${name}.glb`)));
-      loaded.push(...models);
-    })
-    .catch(error => {
-      loading = null;
-      console.error("[realstrike] enemy models failed to load", error);
-    }));
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  return (loading ??= Promise.all([
+    loader.loadAsync(ZOMBIE_ASSET + "zombie-male.glb"),
+    loader.loadAsync(ZOMBIE_ASSET + "zombie-female.glb"),
+    loadClip(loader, "m_idle_neutral_01.glb", "idle"),
+    loadClip(loader, "m_walk_neutral_01.glb", "walk"),
+    loadClip(loader, "m_run_neutral_01.glb", "run"),
+    loadClip(loader, "m_gestic_talk_neutral_01.glb", "attack"),
+    loadClip(loader, "f_idle_neutral_01.glb", "idle"),
+    loadClip(loader, "f_walk_neutral_01.glb", "walk"),
+    loadClip(loader, "f_run_neutral_01.glb", "run"),
+    loadClip(loader, "f_gestic_talk_neutral_01.glb", "attack")
+  ]).then(([male, female, mIdle, mWalk, mRun, mAttack, fIdle, fWalk, fRun, fAttack]) => {
+    male.animations = [mIdle, mWalk, mRun, mAttack];
+    female.animations = [fIdle, fWalk, fRun, fAttack];
+    loaded.push(male, female);
+  }).catch(error => {
+    loading = null;
+    console.error("[realstrike] rigged zombie assets failed to load", error);
+  }));
 }
 
 /** Adds an animated enemy with simple invisible hit boxes. Returns false until the models are ready. */
 export function addZombie(group: THREE.Group, index: number): boolean {
   const gltf = loaded[index % loaded.length];
   if (!gltf) return false;
-  const model = clone(gltf.scene);
+  const model = cloneSkinned(gltf.scene) as THREE.Group;
   const sourceBounds = new THREE.Box3().setFromObject(gltf.scene);
   const sourceSize = sourceBounds.getSize(new THREE.Vector3());
   const sourceCenter = sourceBounds.getCenter(new THREE.Vector3());
@@ -41,7 +54,7 @@ export function addZombie(group: THREE.Group, index: number): boolean {
   // skeletons offset from their root, making them look compressed or half-buried.
   const modelScale = 2.05 / Math.max(sourceSize.y, 0.001);
   model.scale.setScalar(modelScale);
-  if (gltf === infectedRunner) model.rotation.y = Math.PI;
+  model.rotation.y = Math.PI;
   model.position.set(
     -sourceCenter.x * modelScale,
     -sourceBounds.min.y * modelScale,
@@ -68,15 +81,17 @@ export function addZombie(group: THREE.Group, index: number): boolean {
 
   const mixer = new THREE.AnimationMixer(model);
   const idleClip = gltf.animations.find(animation => /idle|stand/i.test(animation.name));
-  const walkClip = gltf.animations.find(animation => /walk|run|move|shamble|arm.?swing/i.test(animation.name));
-  const attackClip = gltf.animations.find(animation => /attack|bite|slash|combat|head.?turn/i.test(animation.name));
+  const walkClip = gltf.animations.find(animation => /walk|move|shamble/i.test(animation.name));
+  const runClip = gltf.animations.find(animation => /run/i.test(animation.name));
+  const attackClip = gltf.animations.find(animation => /attack|bite|slash|combat|punch|gestic/i.test(animation.name));
   const idleAction = idleClip ? mixer.clipAction(idleClip) : null;
   const walkAction = walkClip ? mixer.clipAction(walkClip) : null;
-  const attackAction = attackClip ? mixer.clipAction(attackClip) : null;
-  const initialAction = idleAction ?? walkAction ?? attackAction;
+  const runAction = runClip ? mixer.clipAction(runClip) : walkAction;
+  const attackAction = attackClip ? mixer.clipAction(attackClip) : runAction;
+  const initialAction = idleAction ?? walkAction ?? runAction ?? attackAction;
   if (initialAction) initialAction.startAt(-index * 0.4).play();
   group.userData.mixer = mixer;
-  group.userData.enemyActions = { idle: idleAction, walk: walkAction, attack: attackAction };
+  group.userData.enemyActions = { idle: idleAction, walk: walkAction, run: runAction, attack: attackAction };
   group.userData.activeEnemyAction = initialAction;
   group.userData.enemyMotion = "idle";
   return true;
@@ -118,7 +133,7 @@ export function addDrone(group: THREE.Group): boolean {
 }
 
 
-export type ZombieMotion = "idle" | "walk" | "attack";
+export type ZombieMotion = "idle" | "walk" | "run" | "attack";
 
 /** Blend imported enemy animation clips when the model provides them. */
 export function setZombieMotion(group: THREE.Group, motion: ZombieMotion) {
