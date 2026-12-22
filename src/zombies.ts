@@ -19,10 +19,14 @@ export function loadZombies() {
     loader.loadAsync(ZOMBIE_ASSET + "zombie-male.glb"),
     loader.loadAsync(ZOMBIE_ASSET + "zombie-female.glb")
   ]).then(([male, female]) => {
-    loaded.push(male, female);
+    loaded.splice(0, loaded.length, male, female);
   }).catch(error => {
+    // Never convert a missing combat-critical character pack into a successful
+    // load: the match UI must report the failure rather than silently ship an
+    // empty wave or an incomplete build.
     loading = null;
     console.error("[realstrike] rigged zombie assets failed to load", error);
+    throw error;
   }));
 }
 
