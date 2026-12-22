@@ -195,10 +195,11 @@ export default function MultiplayerGate() {
     if (!room || !session?.user || !canDeploy || room.host_user_id !== session.user.id) return;
     setBusy(true);
     try {
-      const { error } = await supabase.from("game_rooms").update({ status: "in_progress" })
-        .eq("id", room.id).eq("status", "waiting");
-      if (error) {
-        setNotice("MATCH START FAILED: " + error.message);
+      const { data: startedRoom, error } = await supabase.from("game_rooms").update({ status: "active" })
+        .eq("id", room.id).in("status", ["waiting", "starting"])
+        .select("id").maybeSingle();
+      if (error || !startedRoom) {
+        setNotice("MATCH START FAILED: " + (error?.message ?? "ROOM IS NO LONGER STARTABLE"));
         return;
       }
       const sent = await channel.current?.send({
