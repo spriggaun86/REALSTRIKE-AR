@@ -136,7 +136,7 @@
  .match-label{top:56px;left:15px}.match-controls{bottom:8px;width:min(440px,39vw);padding:5px}
  .match-controls .mode-tabs button,.match-controls .weapon{padding:6px 5px}
  .match-arena .touch-joystick{left:15px;bottom:14px;width:94px;height:94px}
- .match-arena .touch-actions{right:15px;bottom:14px;gap:7px}
+ .match-arena .touch-actions{right:15px;bottom:68px;gap:7px}
  .match-arena .touch-btn.shoot{width:67px;height:67px}
  .match-arena .touch-btn,.match-arena .touch-btn.grenade{width:48px;height:48px}
  .match-arena .bottom-hud{bottom:12px}
