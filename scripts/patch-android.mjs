@@ -15,7 +15,7 @@ manifest = manifest
   .replace(/android:roundIcon="@mipmap\/ic_launcher_round"/g, 'android:roundIcon="@drawable/ic_launcher"');
 manifest = manifest.replace(
   "</application>",
-  '        <meta-data android:name="com.google.ar.core" android:value="optional" />\\n</application>'
+  '        <meta-data android:name="com.google.ar.core" android:value="optional" />\n</application>'
 );
 await writeFile(manifestPath, manifest);
 
