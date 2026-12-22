@@ -33,6 +33,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const reloadTimer = useRef<number | null>(null);
   const weaponView = useRef<THREE.Group | null>(null);
   const weaponRecoil = useRef(0);
+  const aimBlendRef = useRef(0);
   const raycaster = useRef(new THREE.Raycaster());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const damageTimeout = useRef<number | null>(null);
@@ -384,6 +385,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         }
       }
       weaponRecoil.current = Math.max(0, weaponRecoil.current - delta * 0.95);
+      aimBlendRef.current = THREE.MathUtils.damp(aimBlendRef.current, aimModeRef.current ? 1 : 0, 11, delta);
       const heldWeapon = weaponView.current;
       if (heldWeapon && !reloadingRef.current) {
         const aiming = aimModeRef.current;
@@ -399,17 +401,25 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         const bones = armRig?.userData.bones as Record<string, THREE.Bone | undefined> | undefined;
         const rest = armRig?.userData.restRotations as Record<string, THREE.Euler> | undefined;
         if (bones && rest) {
-          const blend = aiming ? 1 : 0;
+          const blend = aimBlendRef.current;
           if (bones.rightUpperArm && rest.rightUpperArm) {
-            bones.rightUpperArm.rotation.x = rest.rightUpperArm.x + blend * 0.045 - weaponRecoil.current * 0.5;
-            bones.rightUpperArm.rotation.z = rest.rightUpperArm.z - blend * 0.025;
+            bones.rightUpperArm.rotation.x = rest.rightUpperArm.x - blend * 0.24 - weaponRecoil.current * 0.5;
+            bones.rightUpperArm.rotation.y = rest.rightUpperArm.y + blend * 0.08;
+            bones.rightUpperArm.rotation.z = rest.rightUpperArm.z - blend * 0.12;
           }
           if (bones.leftUpperArm && rest.leftUpperArm) {
-            bones.leftUpperArm.rotation.x = rest.leftUpperArm.x + blend * 0.035 - weaponRecoil.current * 0.35;
-            bones.leftUpperArm.rotation.z = rest.leftUpperArm.z + blend * 0.025;
+            bones.leftUpperArm.rotation.x = rest.leftUpperArm.x - blend * 0.2 - weaponRecoil.current * 0.35;
+            bones.leftUpperArm.rotation.y = rest.leftUpperArm.y - blend * 0.06;
+            bones.leftUpperArm.rotation.z = rest.leftUpperArm.z + blend * 0.14;
           }
-          if (bones.rightWrist && rest.rightWrist) bones.rightWrist.rotation.x = rest.rightWrist.x - weaponRecoil.current * 0.65;
-          if (bones.leftWrist && rest.leftWrist) bones.leftWrist.rotation.x = rest.leftWrist.x - weaponRecoil.current * 0.45;
+          if (bones.rightWrist && rest.rightWrist) {
+            bones.rightWrist.rotation.x = rest.rightWrist.x - blend * 0.1 - weaponRecoil.current * 0.65;
+            bones.rightWrist.rotation.z = rest.rightWrist.z - blend * 0.05;
+          }
+          if (bones.leftWrist && rest.leftWrist) {
+            bones.leftWrist.rotation.x = rest.leftWrist.x - blend * 0.12 - weaponRecoil.current * 0.45;
+            bones.leftWrist.rotation.z = rest.leftWrist.z + blend * 0.06;
+          }
         }
       }
       ammoPickups.current.forEach((cache, index) => { if (cache.visible) { cache.rotation.y += 0.72 * delta; cache.position.y = 0.2 + Math.sin(now * 1.8 + index) * 0.035; } });
@@ -422,8 +432,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         (target.userData.mixer as THREE.AnimationMixer | undefined)?.update(delta);
         const motion = stepEnemyAI(target, camera.position, delta, now, index);
         if (target.userData.kind !== "DRONE") {
-          const enemyMotion = motion.distance <= 1.62 ? "attack" : motion.moving ? (motion.distance < 4.2 ? "run" : "walk") : "idle";
-          setZombieMotion(target, enemyMotion);
+          setZombieMotion(target, motion.motion);
           const limbs = target.userData.limbs as THREE.Group[] | undefined;
           limbs?.forEach((limb, limbIndex) => {
             const running = motion.motion === "run";
