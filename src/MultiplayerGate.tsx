@@ -260,7 +260,11 @@ export default function MultiplayerGate() {
       const { data: closedRoom, error: closeError } = await supabase.from("game_rooms")
         .update({ status: "cancelled" }).eq("id", room.id)
         .in("status", ["waiting", "starting", "active"]).select("id").maybeSingle();
-      if (closeError) setNotice("ROOM CLOSE FAILED: " + closeError.message);
+      if (closeError) {
+        setNotice("ROOM CLOSE FAILED: " + closeError.message);
+        setBusy(false);
+        return;
+      }
       if (closedRoom) {
         const sent = await channel.current?.send({
           type: "broadcast", event: "room_closed", payload: { hostId: session.user.id }
@@ -268,7 +272,13 @@ export default function MultiplayerGate() {
         if (sent !== "ok") setNotice("ROOM CLOSED, BUT THE LOBBY CLOSE SIGNAL FAILED");
       }
     }
-    await supabase.from("room_players").delete().eq("room_id", room.id).eq("user_id", session.user.id);
+    const { error: leaveError } = await supabase.from("room_players")
+      .delete().eq("room_id", room.id).eq("user_id", session.user.id);
+    if (leaveError) {
+      setNotice("ROOM EXIT FAILED — YOUR MEMBERSHIP IS STILL ACTIVE: " + leaveError.message);
+      setBusy(false);
+      return;
+    }
     setRoom(null); setLaunched(false); setLoadout(null); setBusy(false); setNotice("YOU LEFT THE ROOM");
   }
 
