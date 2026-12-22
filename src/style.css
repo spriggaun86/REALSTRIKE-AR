@@ -73,3 +73,80 @@
 @media(max-width:760px){.hero-lead{font-size:15px}.nav-links a{font-size:10px}.section-heading>p,.mode-card-copy p{font-size:13px}.download-copy>p:not(.eyebrow){font-size:13px}}
 .native-camera-live .arena{background:transparent!important}
 .native-camera-live .three-view{background:transparent!important}
+
+
+/* REALSTRIKE combat HUD — modern mobile tactical-shooter layout */
+.app{position:relative;width:100%;max-width:none;height:100dvh;min-height:100dvh;margin:0;padding:0;display:block;overflow:hidden;background:#080d12;gap:0}
+.match-header{position:absolute;z-index:12;top:0;left:0;right:0;height:58px;padding:0 22px;background:linear-gradient(180deg,#05090de8,#071018a8 75%,transparent);pointer-events:none}
+.match-header .brand,.match-header .match-top-right{pointer-events:auto}
+.match-header .brand{gap:8px}.match-header .mark{width:31px;height:31px;font-size:18px;border-color:#e7b54c;color:#f4c65e}
+.match-header .brand b{font-size:12px;letter-spacing:1.5px}.match-header .brand small{font-size:8px;letter-spacing:1.3px;color:#a8b2b8}
+.match-top-right{display:flex;align-items:center;gap:12px}
+.match-live,.match-ping{font-size:9px;font-weight:900;letter-spacing:1px;color:#d5e0e4}
+.match-live i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#e5b94e;box-shadow:0 0 8px #e5b94e;margin-right:6px}
+.match-ping{color:#a6b6be}.match-menu{width:30px;height:30px;border:1px solid #aebcc34d;background:#101a22b8;color:#e8f0f3;border-radius:4px;font-weight:900}
+.match-arena{position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;border-radius:0;background:#101923;overflow:hidden}
+.match-arena .three-view{inset:0}
+.match-label{position:absolute;z-index:5;top:70px;left:22px;display:flex;flex-direction:column;gap:4px;pointer-events:none;text-shadow:0 2px 6px #000}
+.match-label b{font-size:11px;letter-spacing:1.8px;color:#f1c45a}.match-label span{font-size:8px;letter-spacing:1.4px;color:#d0d8dc}
+.match-arena .top-hud{top:68px;left:auto;right:22px;gap:8px;justify-content:flex-end}
+.match-arena .health,.match-arena .score{min-width:105px;padding:8px 10px;border-radius:3px;background:#081018c9;border:1px solid #d8e3e52c;box-shadow:0 5px 16px #0005}
+.match-arena .health small,.match-arena .score small{font-size:8px;letter-spacing:1.2px;color:#aebdc3}
+.match-arena .health strong{font-size:16px;color:#f2f6f7}.match-arena .score strong{font-size:16px;color:#f2c45d}
+.match-arena .health .bar{height:5px;background:#3b454a;border-radius:0}.match-arena .health .bar span{background:linear-gradient(90deg,#d7a83c,#f4d06b)}
+.match-arena .crosshair{filter:drop-shadow(0 0 5px #e7c45d)}
+.match-arena .crosshair span{background:#fff5d8;box-shadow:0 0 6px #e7c45d}
+.match-arena .bottom-hud{left:50%;right:auto;bottom:18px;transform:translateX(-50%);width:min(50vw,520px);justify-content:center;padding:8px 14px;background:#071018c9;border:1px solid #c4d0d22b;border-radius:3px;font-size:9px;color:#e1e8ea;letter-spacing:1px;white-space:nowrap}
+.match-arena .bottom-hud span:last-child{display:none}
+.match-arena .touch-joystick{left:24px;bottom:24px;width:112px;height:112px;border:1px solid #d5e0e77a;background:radial-gradient(circle,#a9bac31b 0 32%,#071019d9 74%);box-shadow:inset 0 0 20px #d4e1e51c,0 6px 20px #0009}
+.match-arena .joystick-knob{width:46px;height:46px;border-color:#e6c15f;background:radial-gradient(circle at 35% 30%,#8e7b4b,#332b1d 75%);box-shadow:0 0 13px #e6c15f55}
+.match-arena .joystick-arrows{color:#e7d6aa88}
+.match-arena .touch-actions{right:23px;bottom:22px;gap:12px}
+.match-arena .touch-btn{border:1px solid #c7d1d58c;background:radial-gradient(circle at 35% 25%,#35434a,#081018 75%);color:#f0f4f5;box-shadow:0 5px 18px #000a,inset 0 0 12px #d8e1e51c}
+.match-arena .touch-btn.aim.active{border-color:#e7c15b;color:#f5d477;box-shadow:0 0 16px #e7c15b66}
+.match-arena .touch-btn.grenade{border-color:#d6ae64}
+.match-arena .touch-btn.shoot{width:82px;height:82px;border:2px solid #e6c26b;background:radial-gradient(circle at 35% 25%,#a24b3d,#36171b 78%);box-shadow:0 0 20px #df5b4c55,inset 0 0 12px #ffd0c022}
+.match-arena .shoot-glyph{font-size:30px}
+.match-controls{position:absolute;z-index:11;left:50%;bottom:12px;transform:translateX(-50%);width:min(440px,38vw);display:flex;align-items:center;gap:5px;padding:7px;background:linear-gradient(180deg,#071018c9,#05090de8);border:1px solid #d5e0e52b;border-radius:4px;box-shadow:0 6px 20px #0008}
+.match-controls .mode-tabs{gap:5px}.match-controls .mode-tabs button,.match-controls .weapon,.match-controls .secondary,.match-controls .fire,.match-controls .reload{border-radius:3px}
+.match-controls .mode-tabs button{padding:7px 8px;font-size:8px;letter-spacing:1px;background:#101a22;color:#aab9c0;border-color:#52616a}
+.match-controls .mode-tabs button.active{background:#2b2618;border-color:#d9b54f;color:#f5d36e}
+.match-controls .weapon-row{gap:5px}
+.match-controls .weapon{padding:7px 6px;font-size:9px;background:#101a22;border-color:#48565d;color:#e4ebed}
+.match-controls .weapon.selected{background:#342c19;border-color:#e6bd58;color:#ffda78}
+.match-controls .weapon small{font-size:7px;color:#aeb9bd}
+.match-controls .weapon-key{width:15px;height:15px;border-radius:2px;border-color:#849198}
+.match-controls .ammo-row{padding:6px 8px;border-radius:3px;background:#101a22;border-color:#52616a;font-size:8px}
+.match-controls .ammo-row strong{font-size:13px;color:#f1c65d}
+.match-controls .reload{padding:6px 8px;border-radius:3px;background:#28333a;color:#f0f3f4;border-color:#5e6a70}
+.match-controls .action-row{gap:5px}
+.match-controls .action-row button{padding:8px 10px;font-size:8px;border-radius:3px}
+.match-controls .fire{background:#b74b3f;border-color:#e77d6e;color:#fff}
+.match-controls .secondary{background:#19252d;border-color:#65747b;color:#e0e8eb}
+.match-controls .notice{display:none}
+@media(orientation:landscape) and (max-height:600px){
+ .match-header{height:48px;padding:0 15px}.match-arena .top-hud{top:53px;right:15px}
+ .match-label{top:56px;left:15px}.match-controls{bottom:8px;width:min(440px,39vw);padding:5px}
+ .match-controls .mode-tabs button,.match-controls .weapon{padding:6px 5px}
+ .match-arena .touch-joystick{left:15px;bottom:14px;width:94px;height:94px}
+ .match-arena .touch-actions{right:15px;bottom:14px;gap:7px}
+ .match-arena .touch-btn.shoot{width:67px;height:67px}
+ .match-arena .touch-btn,.match-arena .touch-btn.grenade{width:48px;height:48px}
+ .match-arena .bottom-hud{bottom:12px}
+}
+@media(orientation:portrait){
+ .match-controls{left:10px;right:10px;bottom:7px;transform:none;width:auto;max-width:none}
+ .match-controls .mode-tabs{display:none}
+ .match-controls .weapon-row{gap:3px}
+ .match-controls .weapon{padding:6px 3px;font-size:8px}
+ .match-controls .weapon small{font-size:6px}
+ .match-controls .ammo-row{display:none}
+ .match-controls .action-row{display:none}
+ .match-arena .touch-joystick{left:12px;bottom:75px;width:92px;height:92px}
+ .match-arena .touch-actions{right:12px;bottom:72px;gap:6px}
+ .match-arena .touch-btn.shoot{width:66px;height:66px}
+ .match-arena .touch-btn,.match-arena .touch-btn.grenade{width:47px;height:47px}
+ .match-arena .top-hud{top:58px;right:10px}
+ .match-label{top:60px;left:10px}
+ .match-arena .bottom-hud{bottom:132px;width:70vw}
+}
