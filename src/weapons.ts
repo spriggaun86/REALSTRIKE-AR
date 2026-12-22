@@ -82,6 +82,9 @@ export async function loadGun(weapon: Weapon, length: number): Promise<THREE.Gro
   holder.userData.animationClips = asset.animations;
   holder.add(model);
   const fittedSize = size.multiplyScalar(scale);
+  // The grip point is behind the model's geometric centre; this offset lets
+  // the two first-person hand sockets hold the weapon around its actual grip.
+  holder.userData.gripOffset = fittedSize.z * 0.16;
   const fitted = getWeaponAttachments(weapon);
   const metal = new THREE.MeshStandardMaterial({ color: 0x202832, metalness: 0.82, roughness: 0.3 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x0b1118, metalness: 0.58, roughness: 0.42 });
@@ -129,6 +132,24 @@ export async function loadGun(weapon: Weapon, length: number): Promise<THREE.Gro
     addBox(Math.max(fittedSize.x * 0.28, 0.025), fittedSize.y * 0.1, fittedSize.z * 0.15, 0, -fittedSize.y * 0.59, -fittedSize.z * 0.12, dark);
   }
   return holder;
+}
+
+/** Keep the weapon centred between the animated left/right hand sockets. */
+export function syncGunToHands(view: THREE.Group | null) {
+  if (!view) return;
+  const armRig = view.getObjectByName("player-arms") as THREE.Group | undefined;
+  const gun = view.getObjectByName("held-gun") as THREE.Group | undefined;
+  const bones = armRig?.userData.bones as Record<string, THREE.Bone | undefined> | undefined;
+  const right = bones?.rightSocket;
+  const left = bones?.leftSocket;
+  if (!armRig || !gun || !right || !left) return;
+  view.updateMatrixWorld(true);
+  const rightWorld = right.getWorldPosition(new THREE.Vector3());
+  const leftWorld = left.getWorldPosition(new THREE.Vector3());
+  const midpoint = rightWorld.add(leftWorld).multiplyScalar(0.5);
+  view.worldToLocal(midpoint);
+  midpoint.z -= Number(gun.userData.gripOffset ?? 0);
+  gun.position.copy(midpoint);
 }
 
 /** Advance the authored slide, magazine, charging-handle and bolt clips. */
