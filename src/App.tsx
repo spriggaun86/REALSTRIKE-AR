@@ -120,9 +120,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
 
   useEffect(() => {
     if (!channel) return;
-    const applyRemoteHit = (payload: { targetIndex?: number; damage?: number; playerId?: string }) => {
-      if (payload.playerId === playerId || !Number.isInteger(payload.targetIndex) || typeof payload.damage !== "number") return;
-      const target = targets.current[payload.targetIndex as number];
+    const applyRemoteHit = (payload: { targetId?: string; damage?: number; playerId?: string }) => {
+      if (payload.playerId === playerId || typeof payload.targetId !== "string" || typeof payload.damage !== "number") return;
+      const target = targets.current.find(enemy => enemy.userData.targetId === payload.targetId);
       if (!target || target.userData.dead) return;
       target.userData.hp -= Math.max(0, Math.min(200, payload.damage));
       const ratio = Math.max(0, target.userData.hp / target.userData.maxHp);
@@ -141,7 +141,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         setDroneMotion(target, "hit");
       }
     };
-    channel.on("broadcast", { event: "pve_hit" }, message => applyRemoteHit(message.payload as { targetIndex?: number; damage?: number; playerId?: string }));
+    channel.on("broadcast", { event: "pve_hit" }, message => applyRemoteHit(message.payload as { targetId?: string; damage?: number; playerId?: string }));
 
     channel.on("broadcast", { event: "pvp_hit" }, message => {
       const payload = message.payload as { targetPlayerId?: string; shooterId?: string; damage?: number };
@@ -319,7 +319,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const rival = mode === "battle";
       const kind = rival ? "RIVAL" : drone ? "DRONE" : "ZOMBIE";
       const maxHp = drone ? 120 : rival ? 110 : 100;
-      g.userData = { hp: maxHp, maxHp, dead: false, kind, nextAttackAt: 0, deathDirection: i % 2 === 0 ? -1 : 1 };
+      g.userData = { targetId: `${wave}:${i}`, hp: maxHp, maxHp, dead: false, kind, nextAttackAt: 0, deathDirection: i % 2 === 0 ? -1 : 1 };
 
       if (drone && addDrone(g)) {
         // modelled drone added
@@ -453,7 +453,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       scene.add(g);
       targets.current.push(g);
     }
-  }, [mode, zombiesReady]);
+  }, [mode, zombiesReady, wave]);
   spawnTargetsRef.current = spawnTargets;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -1179,7 +1179,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           other.userData.hitUntil = performance.now() / 1000 + 0.32;
           setDroneMotion(other, "hit");
         }
-        if (channel && mode === "survival") void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex: targets.current.indexOf(other), damage: 80, playerId } });
+        if (channel && mode === "survival") void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetId: other.userData.targetId, damage: 80, playerId } });
         if (other.userData.hp <= 0) {
           markTargetDead(other);
           setScore(s => s + 100);
@@ -1190,8 +1190,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       setExplosion(true);
       window.setTimeout(() => setExplosion(false), 420);
     }
-    const targetIndex = targets.current.indexOf(target);
-    if (channel && mode === "survival" && targetIndex >= 0) void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex, damage, playerId } });
+    if (channel && mode === "survival") void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetId: target.userData.targetId, damage, playerId } });
     target.userData.hp -= damage;
     if (target.userData.hp > 0 && target.userData.kind === "ZOMBIE") {
       target.userData.hitUntil = performance.now() / 1000 + 0.38;
@@ -1283,8 +1282,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       targets.current.forEach(target => {
         if (target.userData.dead) return;
         if (target.position.distanceTo(blastPoint) < 3.2) {
-          const targetIndex = targets.current.indexOf(target);
-          if (channel && mode === "survival" && targetIndex >= 0) void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex, damage: 80, playerId } });
+          if (channel && mode === "survival") void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetId: target.userData.targetId, damage: 80, playerId } });
           target.userData.hp -= 80;
           if (target.userData.hp > 0 && target.userData.kind === "ZOMBIE") {
             target.userData.hitUntil = performance.now() / 1000 + 0.38;
