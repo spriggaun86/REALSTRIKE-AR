@@ -4,7 +4,7 @@ import { addDrone, addZombie, loadDrone, loadZombies, setDroneMotion, setZombieM
 import { muzzlePosition, setupGunLighting, shotEffects } from "./gunfx";
 import { buildSoldier, walkSoldier } from "./soldier";
 import { stepEnemyAI } from "./enemyAI";
-import { DEFAULT_LOADOUT, getWeaponStats, loadArms, loadGun, playGunAnimation, updateGunAnimations, type Weapon } from "./weapons";
+import { DEFAULT_LOADOUT, getWeaponStats, loadArms, loadGun, playGunAnimation, syncGunToHands, updateGunAnimations, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { CameraPreview } from "@capacitor-community/camera-preview";
@@ -591,6 +591,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
             bones.leftWrist.rotation.z = rest.leftWrist.z + blend * 0.06;
           }
         }
+        // Reposition the detailed gun between the live left/right hand sockets
+        // after the arm pose changes, so it follows aiming and recoil as one rig.
+        syncGunToHands(heldWeapon);
       }
       ammoPickups.current.forEach((cache, index) => { if (cache.visible) { cache.rotation.y += 0.72 * delta; cache.position.y = 0.2 + Math.sin(now * 1.8 + index) * 0.035; } });
       remotePlayers.current.forEach(avatar => {
