@@ -156,44 +156,44 @@ const armsCache: { current: Promise<THREE.Group> | null } = { current: null };
 /** Load the rigged CC0 first-person arms and preserve the named hand sockets. */
 export async function loadArms(): Promise<THREE.Group> {
   if (!armsCache.current) {
-    armsCache.current = new GLTFLoader().loadAsync("./models/arms/arms.glb").then(gltf => {
-      const model = cloneSkinned(gltf.scene);
-      const bounds = new THREE.Box3().setFromObject(model);
-      const size = bounds.getSize(new THREE.Vector3());
-      const center = bounds.getCenter(new THREE.Vector3());
-      const scale = 0.78 / Math.max(size.x, 0.001);
-      model.scale.setScalar(scale);
-      model.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
-      model.traverse(object => {
-        if ((object as THREE.Mesh).isMesh) {
-          const mesh = object as THREE.Mesh;
-          mesh.frustumCulled = false;
-          mesh.castShadow = true;
-        }
+    armsCache.current = new GLTFLoader().loadAsync("./models/arms/arms.glb")
+      .then(gltf => gltf.scene as THREE.Group)
+      .catch(error => {
+        armsCache.current = null;
+        throw error;
       });
-      const holder = new THREE.Group();
-      holder.name = "player-arms";
-      holder.add(model);
-      const bone = (name: string) => model.getObjectByName(name) as THREE.Bone | undefined;
-      const bones = {
-        rightUpperArm: bone("bicep.r"),
-        leftUpperArm: bone("bicep.l"),
-        rightWrist: bone("wrist.r"),
-        leftWrist: bone("wrist.l"),
-        rightSocket: bone("socket.r"),
-        leftSocket: bone("socket.l")
-      };
-      holder.userData.bones = bones;
-      holder.userData.restRotations = Object.fromEntries(
-        Object.entries(bones).filter((entry): entry is [string, THREE.Bone] => Boolean(entry[1]))
-          .map(([name, value]) => [name, value.rotation.clone()])
-      );
-      return holder;
-    }).catch(error => {
-      armsCache.current = null;
-      throw error;
-    });
   }
   const source = await armsCache.current;
-  return source.clone(true);
+  const model = cloneSkinned(source) as THREE.Group;
+  const bounds = new THREE.Box3().setFromObject(model);
+  const size = bounds.getSize(new THREE.Vector3());
+  const center = bounds.getCenter(new THREE.Vector3());
+  const scale = 0.78 / Math.max(size.x, 0.001);
+  model.scale.setScalar(scale);
+  model.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
+  model.traverse(object => {
+    if ((object as THREE.Mesh).isMesh) {
+      const mesh = object as THREE.Mesh;
+      mesh.frustumCulled = false;
+      mesh.castShadow = true;
+    }
+  });
+  const holder = new THREE.Group();
+  holder.name = "player-arms";
+  holder.add(model);
+  const bone = (name: string) => model.getObjectByName(name) as THREE.Bone | undefined;
+  const bones = {
+    rightUpperArm: bone("bicep.r"),
+    leftUpperArm: bone("bicep.l"),
+    rightWrist: bone("wrist.r"),
+    leftWrist: bone("wrist.l"),
+    rightSocket: bone("socket.r"),
+    leftSocket: bone("socket.l")
+  };
+  holder.userData.bones = bones;
+  holder.userData.restRotations = Object.fromEntries(
+    Object.entries(bones).filter((entry): entry is [string, THREE.Bone] => Boolean(entry[1]))
+      .map(([name, value]) => [name, value.rotation.clone()])
+  );
+  return holder;
 }
