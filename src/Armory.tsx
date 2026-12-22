@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ALL_WEAPONS, DEFAULT_LOADOUT, WEAPONS, getWeaponAttachments, getWeaponStats, saveWeaponAttachments, renderThumbnails, type Weapon, type WeaponAttachments } from "./weapons";
 
-const KEY = "realstrike-loadout";
+const KEY = "realstrike-loadout-v2";
 function savedLoadout(): Weapon[] {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Weapon[] | null;
