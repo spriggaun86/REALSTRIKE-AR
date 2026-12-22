@@ -10,9 +10,9 @@ create unique index if not exists player_profiles_username_lower_uidx on public.
 create index if not exists player_profiles_leaderboard_idx on public.player_profiles (total_kills desc, username asc);
 alter table public.player_profiles enable row level security;
 revoke all on public.player_profiles from anon, authenticated;
-grant select on public.player_profiles to authenticated;
+grant select on public.player_profiles to anon, authenticated;
 drop policy if exists "Players can read global leaderboard" on public.player_profiles;
-create policy "Players can read global leaderboard" on public.player_profiles for select to authenticated using (true);
+create policy "Players can read global leaderboard" on public.player_profiles for select to anon, authenticated using (true);
 
 create or replace function public.register_player(p_username text)
 returns jsonb language plpgsql security definer set search_path = public
