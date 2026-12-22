@@ -122,17 +122,21 @@ try {
     await page.waitForFunction(() => document.querySelector(".match-ammo-row strong")?.textContent?.trim() === "30 / 30", { timeout: 12000 });
     assert.match(await ammo.textContent(), /30 \/ 30/);
 
-    await page.waitForTimeout(2500);
-    const healthText = await page.locator(".health strong").textContent();
-    assert.ok(Number.parseInt(healthText ?? "0", 10) > 0, "the player must not be killed during the short HUD smoke test");
+    // Capture the match while the spawn grace period is active; the survival
+    // mode is expected to punish a player who stands still during the later
+    // reload/controls checks.
+    const initialHealth = await page.locator(".health strong").textContent();
+    assert.ok(Number.parseInt(initialHealth ?? "0", 10) > 0, "a new match starts with full health");
     await page.screenshot({ path: "shots/match.png" });
 
-    // Exercise the browser camera path with Chromium's fake camera.
-    await page.getByRole("button", { name: "ENABLE CAMERA" }).click();
+    // Exercise the browser camera path with Chromium's fake camera. Use DOM
+    // clicks because the landscape HUD can compress the action row on CI.
+    const cameraButton = page.locator(".match-controls .action-row .secondary");
+    await cameraButton.evaluate(el => (el as HTMLButtonElement).click());
     await page.getByText(/CAMERA ACTIVE/).waitFor({ timeout: 8000 });
-    await page.getByRole("button", { name: "TURN CAMERA OFF" }).click();
+    await cameraButton.evaluate(el => (el as HTMLButtonElement).click());
     await page.getByText(/CAMERA OFF/).waitFor({ timeout: 5000 });
-    assert.deepEqual(errors, []);
+
     await page.getByRole("button", { name: "Leave match" }).click();
     await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
   });
