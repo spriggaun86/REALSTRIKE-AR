@@ -20,12 +20,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const targets = useRef<Target[]>([]);
   const ammoPickups = useRef<THREE.Group[]>([]);
   const [reserveAmmo, setReserveAmmo] = useState(120);
+  const reloadingRef = useRef(false);
   const [reloading, setReloading] = useState(false);
   reloadingRef.current = reloading;
   const reloadTimer = useRef<number | null>(null);
   const weaponView = useRef<THREE.Group | null>(null);
   const weaponRecoil = useRef(0);
-  const reloadingRef = useRef(false);
   const raycaster = useRef(new THREE.Raycaster());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const damageTimeout = useRef<number | null>(null);
