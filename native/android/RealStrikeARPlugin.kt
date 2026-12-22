@@ -2,6 +2,8 @@ package com.realstrike.ar
 
 import android.Manifest
 import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -206,6 +208,13 @@ class RealStrikeARPlugin : Plugin() {
                     }
                 }
                 pendingStartCall = call
+                Handler(Looper.getMainLooper()).postDelayed({
+                    if (!startResolved.get() && pendingStartCall === call) {
+                        pendingStartCall?.reject("ARCore could not establish tracking. Move the phone slowly and point it at a textured surface.")
+                        pendingStartCall = null
+                        detachSession()
+                    }
+                }, 15000L)
             } catch (error: Exception) {
                 call.reject("Could not create AR camera: ${error.message ?: error.javaClass.simpleName}")
                 detachSession()
