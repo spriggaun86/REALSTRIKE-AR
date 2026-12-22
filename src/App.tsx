@@ -581,6 +581,7 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
           x: 0,
           y: 0,
           enableOpacity: true,
+          enableZoom: true,
           toBack: true,
           lockAndroidOrientation: true,
           disableAudio: true
