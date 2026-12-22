@@ -20,6 +20,10 @@ export function Game() {
   const stream = useRef<MediaStream | null>(null);
   const nativeCameraActive = useRef(false);
   const targets = useRef<Target[]>([]);
+  const ammoPickups = useRef<THREE.Group[]>([]);
+  const [reserveAmmo, setReserveAmmo] = useState(WEAPONS.PISTOL.capacity * 4);
+  const [reloading, setReloading] = useState(false);
+  const reloadTimer = useRef<number | null>(null);
   const raycaster = useRef(new THREE.Raycaster());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const damageTimeout = useRef<number | null>(null);
@@ -237,6 +241,22 @@ export function Game() {
     gridMaterials.forEach(m => { (m as THREE.Material & { transparent?: boolean; opacity?: number }).transparent = true; (m as THREE.Material & { opacity?: number }).opacity = 0.28; });
     scene.add(grid);
     spawnTargets(scene, 5);
+    ammoPickups.current = [];
+    const pickupMat = new THREE.MeshStandardMaterial({ color: 0xd9a83f, metalness: 0.55, roughness: 0.38, emissive: 0x5a3508, emissiveIntensity: 0.5 });
+    const pickupDark = new THREE.MeshStandardMaterial({ color: 0x17232b, metalness: 0.25, roughness: 0.7 });
+    for (let i = 0; i < 6; i++) {
+      const cache = new THREE.Group();
+      const caseMesh = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.22, 0.34), pickupDark);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.045, 0.36), pickupMat);
+      lid.position.y = 0.13;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.012, 0.37), pickupMat);
+      stripe.position.y = 0.16;
+      cache.add(caseMesh, lid, stripe);
+      cache.position.set((i % 3 - 1) * 2.2, 0.2, -2.6 - Math.floor(i / 3) * 3.2);
+      cache.userData.pickupRoot = cache;
+      scene.add(cache);
+      ammoPickups.current.push(cache);
+    }
 
     const placeAim = (event: PointerEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -244,12 +264,24 @@ export function Game() {
       const y = (event.clientY - rect.top) / rect.height;
       aim.current.set(x * 2 - 1, -(y * 2 - 1));
       setAimPoint({ x: x * 100, y: y * 100 });
+      const pickupRay = new THREE.Raycaster();
+      pickupRay.setFromCamera(aim.current, camera);
+      const pickupHits = pickupRay.intersectObjects(ammoPickups.current, true);
+      if (pickupHits.length) {
+        const pickup = pickupHits[0].object.userData.pickupRoot as THREE.Group | undefined;
+        if (pickup && pickup.visible) {
+          pickup.visible = false;
+          setReserveAmmo(value => value + 18);
+          setMessage("AMMO CACHE COLLECTED — +18 RESERVE ROUNDS");
+        }
+      }
     };
     renderer.domElement.addEventListener("pointerdown", placeAim);
     let frame = 0;
     const animate = () => {
       frame = requestAnimationFrame(animate);
       const now = performance.now() * 0.001;
+      ammoPickups.current.forEach((cache, index) => { if (cache.visible) { cache.rotation.y += 0.012; cache.position.y = 0.2 + Math.sin(now * 1.8 + index) * 0.035; } });
       targets.current.forEach((target, index) => {
         if (target.userData.dead) return;
         if (target.userData.kind === "DRONE") {
@@ -289,6 +321,7 @@ export function Game() {
       sceneRef.current = null;
       cameraRef.current = null;
       targets.current = [];
+      ammoPickups.current = [];
     };
   }, [spawnTargets, aimMode]);
 
@@ -298,6 +331,8 @@ export function Game() {
 
   useEffect(() => {
     setAmmo(WEAPONS[weapon].capacity);
+    setReserveAmmo(WEAPONS[weapon].capacity * 4);
+    setReloading(false);
   }, [weapon]);
 
   useEffect(() => {
@@ -521,9 +556,9 @@ export function Game() {
   const fire = useCallback(() => {
     const now = performance.now();
     const stats = WEAPONS[weapon];
-    if (now - lastShot.current < stats.cooldown) return;
+    if (reloading || now - lastShot.current < stats.cooldown) return;
     lastShot.current = now;
-    if (ammo <= 0) { setMessage("MAGAZINE EMPTY — RELOAD"); return; }
+    if (ammo <= 0) { setMessage(reserveAmmo > 0 ? "MAGAZINE EMPTY — RELOAD" : "NO AMMUNITION — FIND AN AMMO CACHE"); return; }
     setAmmo(a => Math.max(0, a - 1));
     const scene = sceneRef.current;
     if (!scene) return;
@@ -560,7 +595,7 @@ export function Game() {
     } else {
       setMessage(`${isHeadshot ? "HEADSHOT" : "BODY HIT"} — ${damage} DAMAGE · ${target.userData.hp} HP LEFT`);
     }
-  }, [ammo, weapon, mode]);
+  }, [ammo, weapon, mode, reloading, reserveAmmo]);
 
   const joystickDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -623,8 +658,18 @@ export function Game() {
   }
 
   function reload() {
-    setAmmo(WEAPONS[weapon].capacity);
-    setMessage("MAGAZINE RELOADED");
+    if (reloading || ammo >= WEAPONS[weapon].capacity || reserveAmmo <= 0 || hp <= 0) return;
+    setReloading(true);
+    setMessage("RELOADING — COVER YOURSELF");
+    if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
+    reloadTimer.current = window.setTimeout(() => {
+      const needed = WEAPONS[weapon].capacity - ammo;
+      const loaded = Math.min(needed, reserveAmmo);
+      setAmmo(current => Math.min(WEAPONS[weapon].capacity, current + loaded));
+      setReserveAmmo(current => Math.max(0, current - loaded));
+      setReloading(false);
+      setMessage("MAGAZINE READY — " + loaded + " ROUNDS LOADED");
+    }, weapon === "SNIPER" ? 1750 : weapon === "AR" ? 1450 : 1150);
   }
 
   function changeMode(next: Mode) {
@@ -635,6 +680,10 @@ export function Game() {
     setHp(100);
     setDamageArrow(null);
     setGrenades(2);
+    setAmmo(WEAPONS[weapon].capacity);
+    setReserveAmmo(WEAPONS[weapon].capacity * 4);
+    setReloading(false);
+    if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
     setGrenadeThrowing(false);
     setExplosion(false);
     setAimMode(false);
@@ -688,10 +737,10 @@ export function Game() {
         <button className={mode === "battle" ? "active" : ""} onClick={() => changeMode("battle")}>BATTLE ROYALE</button>
       </div>
       <div className="weapon-row match-weapon-row">{(["PISTOL", "AR", "SNIPER"] as Weapon[]).map((w, i) => <button key={w} onClick={() => setWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {w}<small>{WEAPONS[w].damage} BODY / {WEAPONS[w].headshot} HEAD</small></button>)}</div>
-      <div className="ammo-row match-ammo-row"><span>{WEAPONS[weapon].label}</span><strong>{ammo} / {WEAPONS[weapon].capacity}</strong><button className="reload" onClick={reload}>RELOAD</button></div>
+      <div className={reloading ? "ammo-row match-ammo-row is-reloading" : "ammo-row match-ammo-row"}><span>{WEAPONS[weapon].label}</span><strong>{ammo} / {WEAPONS[weapon].capacity}</strong><small className="reserve-count">+{reserveAmmo}</small><button className="reload" onClick={reload} disabled={reloading || ammo >= WEAPONS[weapon].capacity || reserveAmmo <= 0}>{reloading ? "RELOADING..." : "RELOAD"}</button></div>
       <div className="action-row match-action-row"><button className="secondary" onClick={toggleCamera}>{cameraOn ? "TURN CAMERA OFF" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
       {hp <= 0 && <button className="restart" onClick={() => changeMode(mode)}>RESTART {mode === "survival" ? "SURVIVAL" : "BATTLE ROYALE"}</button>}
-      <p className="notice">Both modes now have distinct target behaviour: Survival scales zombie/drone waves; Battle Royale pits you against rival training units with an alive count. These are local gameplay simulations, not connected online opponents yet. Shared AR tracking and network matchmaking remain to be built.</p>
+      <p className="notice">Ammo caches spawn around the range. Tap a glowing supply case to collect 18 reserve rounds. Reloading takes time and only transfers rounds from reserve ammunition. Both modes now have distinct target behaviour: Survival scales zombie/drone waves; Battle Royale pits you against rival training units with an alive count. These are local gameplay simulations, not connected online opponents yet. Shared AR tracking and network matchmaking remain to be built.</p>
     </section>
   </main>;
 }
