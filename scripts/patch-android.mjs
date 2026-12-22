@@ -107,7 +107,7 @@ if (!appGradle.includes("apply plugin: 'kotlin-android'")) {
 }
 if (appGradle.includes("compileOptions {")) {
   appGradle = appGradle.replace(
-    /compileOptions \{[\s\\S]*?\}/,
+    /compileOptions \{[\s\S]*?\}/,
     "compileOptions {\n        sourceCompatibility JavaVersion.VERSION_21\n        targetCompatibility JavaVersion.VERSION_21\n    }"
   );
 } else {
