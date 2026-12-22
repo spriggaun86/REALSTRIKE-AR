@@ -31,7 +31,8 @@ The `rebuild/real-ar-gameplay-foundation` branch adds:
 - Frame-rate-independent zombie/drone pursuit toward the player instead of stationary targets.
 - Proximity-gated enemy attacks with per-enemy cooldowns rather than random damage anywhere in the arena.
 - Imported enemy model grounding/height normalization and animation blending when walk/attack clips are present.
-- Weapon aim-down-sights pose transitions and recoil.
+- Weapon aim-down-sights pose transitions, recoil, and a rigged first-person arms/hand model attached to the weapon socket.
+- A per-weapon gunsmith workbench with 3D optics, muzzle devices, extended magazines, foregrips, and corresponding capacity/recoil adjustments.
 - Native camera preview first-frame verification plus transparent Android WebView compositing.
 
 These changes improve the current prototype; they do **not** make it a finished AR game.
