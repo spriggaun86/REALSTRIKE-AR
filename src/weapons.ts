@@ -54,7 +54,9 @@ export const WEAPONS: Record<Weapon, WeaponStats> = {
   snipersand: { label: "DUNE SNIPER", damage: 100, headshot: 200, capacity: 3, cooldown: 1200, reload: 2100, scope: true },
   rocketlauncher: { label: "HAMMER ROCKET", damage: 150, headshot: 150, capacity: 1, cooldown: 1000, reload: 2500, blast: 2.6 }
 };
-export const ALL_WEAPONS = Object.keys(WEAPONS) as Weapon[];
+// The live game ships the three implemented first-person models only.
+// Keep the armory and thumbnail renderer aligned with the deployed loadout.
+export const ALL_WEAPONS: Weapon[] = [...DEFAULT_LOADOUT];
 export const DEFAULT_LOADOUT: Weapon[] = ["pistol", "machinegun", "sniper"];
 
 const cache = new Map<Weapon, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>();
