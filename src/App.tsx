@@ -21,8 +21,11 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const ammoPickups = useRef<THREE.Group[]>([]);
   const [reserveAmmo, setReserveAmmo] = useState(120);
   const [reloading, setReloading] = useState(false);
+  reloadingRef.current = reloading;
   const reloadTimer = useRef<number | null>(null);
   const weaponView = useRef<THREE.Group | null>(null);
+  const weaponRecoil = useRef(0);
+  const reloadingRef = useRef(false);
   const raycaster = useRef(new THREE.Raycaster());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const damageTimeout = useRef<number | null>(null);
@@ -335,6 +338,19 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       lastRender = timestamp;
       const now = timestamp * 0.001;
       const desiredFov = aimModeRef.current ? (WEAPONS[weaponRef.current].scope ? 16 : 38) : 65;
+      weaponRecoil.current = Math.max(0, weaponRecoil.current - delta * 0.95);
+      const heldWeapon = weaponView.current;
+      if (heldWeapon && !reloadingRef.current) {
+        const aiming = aimModeRef.current;
+        const targetX = aiming ? 0.055 : 0.34;
+        const targetY = aiming ? -0.19 : -0.27;
+        const targetZ = aiming ? -0.84 : -1.05;
+        heldWeapon.position.x = THREE.MathUtils.damp(heldWeapon.position.x, targetX, 14, delta);
+        heldWeapon.position.y = THREE.MathUtils.damp(heldWeapon.position.y, targetY, 14, delta);
+        heldWeapon.position.z = THREE.MathUtils.damp(heldWeapon.position.z, targetZ, 14, delta) + weaponRecoil.current;
+        heldWeapon.rotation.x = THREE.MathUtils.damp(heldWeapon.rotation.x, aiming ? -0.025 : 0.02, 14, delta) - weaponRecoil.current * 0.45;
+        heldWeapon.rotation.y = THREE.MathUtils.damp(heldWeapon.rotation.y, aiming ? 0.015 : 0.1, 14, delta);
+      }
       const nextFov = THREE.MathUtils.damp(camera.fov, desiredFov, 13, delta);
       if (Math.abs(camera.fov - nextFov) > 0.015) {
         camera.fov = nextFov;
@@ -645,6 +661,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const stats = WEAPONS[weapon];
     if (reloading || now - lastShot.current < stats.cooldown) return;
     lastShot.current = now;
+    weaponRecoil.current = Math.min(0.17, weaponRecoil.current + (stats.scope ? 0.13 : stats.capacity <= 8 ? 0.095 : 0.065));
     if (ammo <= 0) { setMessage(reserveAmmo > 0 ? "MAGAZINE EMPTY — RELOAD" : "NO AMMUNITION — FIND AN AMMO CACHE"); return; }
     setAmmo(a => Math.max(0, a - 1));
     shotSound(weapon);
