@@ -56,7 +56,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
   const [kills, setKills] = useState(0);
 
   useEffect(() => {
-    if (!channel || mode !== "survival") return;
+    if (!channel) return;
     const applyRemoteHit = (payload: { targetIndex?: number; damage?: number; playerId?: string }) => {
       if (payload.playerId === playerId || !Number.isInteger(payload.targetIndex) || typeof payload.damage !== "number") return;
       const target = targets.current[payload.targetIndex as number];
@@ -74,7 +74,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
       }
     };
     channel.on("broadcast", { event: "pve_hit" }, message => applyRemoteHit(message.payload as { targetIndex?: number; damage?: number; playerId?: string }));
-  }, [channel, mode, playerId]);
+  }, [channel, playerId]);
 
   useEffect(() => {
     if (!navigator.geolocation) { setMovementState("GPS UNAVAILABLE"); return; }
