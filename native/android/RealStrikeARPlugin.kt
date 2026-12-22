@@ -142,40 +142,41 @@ class RealStrikeARPlugin : Plugin() {
                         lastTrackingState = state
                         notifyTracking(if (camera.trackingState == TrackingState.TRACKING) "ready" else "limited", state)
                     }
-                    if (camera.trackingState != TrackingState.TRACKING) return@onSessionUpdated
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (now - lastFrameAt < 33L) return@onSessionUpdated
-                    lastFrameAt = now
-
-                    val viewMatrix = FloatArray(16)
-                    val projectionMatrix = FloatArray(16)
-                    camera.getViewMatrix(viewMatrix, 0)
-                    camera.getProjectionMatrix(projectionMatrix, 0, 0.05f, 100f)
-                    val payload = JSObject().apply {
-                        put("viewMatrix", JSONArray(viewMatrix.map { it.toDouble() }))
-                        put("projectionMatrix", JSONArray(projectionMatrix.map { it.toDouble() }))
-                        put("trackingState", state)
-                    }
-                    val screenX = scene.width * 0.5f
-                    val screenY = scene.height * 0.78f
-                    val groundHit = try {
-                        frame.hitTest(screenX, screenY).firstOrNull { hit ->
-                            val plane = hit.trackable
-                            plane is Plane &&
-                                plane.trackingState == TrackingState.TRACKING &&
-                                plane.isPoseInPolygon(hit.hitPose)
+                    if (camera.trackingState == TrackingState.TRACKING) {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - lastFrameAt >= 33L) {
+                            lastFrameAt = now
+                            val viewMatrix = FloatArray(16)
+                            val projectionMatrix = FloatArray(16)
+                            camera.getViewMatrix(viewMatrix, 0)
+                            camera.getProjectionMatrix(projectionMatrix, 0, 0.05f, 100f)
+                            val payload = JSObject().apply {
+                                put("viewMatrix", JSONArray(viewMatrix.map { it.toDouble() }))
+                                put("projectionMatrix", JSONArray(projectionMatrix.map { it.toDouble() }))
+                                put("trackingState", state)
+                            }
+                            val screenX = scene.width * 0.5f
+                            val screenY = scene.height * 0.78f
+                            val groundHit = try {
+                                frame.hitTest(screenX, screenY).firstOrNull { hit ->
+                                    val plane = hit.trackable
+                                    plane is Plane &&
+                                        plane.trackingState == TrackingState.TRACKING &&
+                                        plane.isPoseInPolygon(hit.hitPose)
+                                }
+                            } catch (_: Exception) {
+                                null
+                            }
+                            groundHit?.hitPose?.let { pose ->
+                                payload.put("groundPosition", JSONArray(listOf(pose.tx().toDouble(), pose.ty().toDouble(), pose.tz().toDouble())))
+                            }
+                            notifyListeners("cameraFrame", payload)
+                            if (startResolved.compareAndSet(false, true)) {
+                                pendingStartCall?.resolve()
+                                pendingStartCall = null
+                                notifyTracking("ready", "ARCore world tracking active")
+                            }
                         }
-                    } catch (_: Exception) {
-                        null
-                    }
-                    groundHit?.hitPose?.let { pose ->
-                        payload.put("groundPosition", JSONArray(listOf(pose.tx().toDouble(), pose.ty().toDouble(), pose.tz().toDouble())))
-                    }
-                    notifyListeners("cameraFrame", payload)
-                    if (startResolved.compareAndSet(false, true)) {
-                        pendingStartCall?.resolve()
-                        pendingStartCall = null
-                        notifyTracking("ready", "ARCore world tracking active")
                     }
                 }
 
