@@ -86,7 +86,18 @@ export default function MultiplayerGate() {
       });
       setOnline(users.size);
     });
-    current.on("broadcast", { event: "match_start" }, () => setLaunched(true));
+    current.on("broadcast", { event: "match_start" }, message => {
+      const payload = message.payload as { hostId?: string };
+      if (!payload.hostId || payload.hostId !== room.host_user_id) return;
+      void supabase.from("game_rooms").select("status,host_user_id").eq("id", room.id).maybeSingle()
+        .then(({ data, error }) => {
+          if (error || !data || data.status !== "active" || data.host_user_id !== payload.hostId) {
+            setNotice("MATCH START REJECTED — HOST STATE COULD NOT BE VERIFIED");
+            return;
+          }
+          setLaunched(true);
+        });
+    });
     current.subscribe(async (status, err) => {
       if (status === "SUBSCRIBED") {
         const trackStatus = await current.track({ user_id: session.user.id, username, joined_at: new Date().toISOString() });
