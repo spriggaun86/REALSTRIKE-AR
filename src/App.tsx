@@ -4,7 +4,7 @@ import { addDrone, addZombie, loadDrone, loadZombies, setDroneMotion, setZombieM
 import { muzzlePosition, setupGunLighting, shotEffects } from "./gunfx";
 import { buildSoldier, walkSoldier } from "./soldier";
 import { stepEnemyAI } from "./enemyAI";
-import { DEFAULT_LOADOUT, getWeaponStats, loadArms, loadGun, type Weapon } from "./weapons";
+import { DEFAULT_LOADOUT, getWeaponStats, loadGun, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { CameraPreview } from "@capacitor-community/camera-preview";
@@ -811,22 +811,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const long = getWeaponStats(weapon).capacity <= 8 || weapon === "machinegun";
     void loadGun(weapon, weapon.startsWith("pistol") ? 0.3 : long ? 0.66 : 0.48)
       .then(gun => {
-        void loadArms().then(arms => {
-          view.add(arms);
-          const bones = arms.userData.bones as { rightSocket?: THREE.Bone } | undefined;
-          if (bones?.rightSocket) {
-            // The arm rig's right-hand socket is authored for a weapon; rotate the
-            // imported model so its muzzle follows the player's forward (-Z) axis.
-            gun.rotation.y = -Math.PI / 2;
-            gun.position.set(0, -0.02, -0.14);
-            bones.rightSocket.add(gun);
-          } else {
-            view.add(gun);
-          }
-        }).catch(error => {
-          console.warn("[realstrike] first-person arms unavailable; showing weapon only", error);
-          view.add(gun);
-        });
+        // Held directly in front of the camera, lower right. Parenting it to the arm
+        // rig's hand socket put it outside the view.
+        gun.position.set(0.19, -0.01, 0.08);
+        view.add(gun);
       })
       .catch(error => { console.error("[realstrike] gun model failed", error); setMessage("WEAPON MODEL FAILED TO LOAD"); });
     return () => {
