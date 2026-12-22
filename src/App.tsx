@@ -4,7 +4,7 @@ import { addDrone, addZombie, loadDrone, loadZombies, setDroneMotion, setZombieM
 import { muzzlePosition, setupGunLighting, shotEffects } from "./gunfx";
 import { buildSoldier, walkSoldier } from "./soldier";
 import { stepEnemyAI } from "./enemyAI";
-import { DEFAULT_LOADOUT, getWeaponStats, loadGun, type Weapon } from "./weapons";
+import { DEFAULT_LOADOUT, getWeaponStats, loadGun, playGunAnimation, updateGunAnimations, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { CameraPreview } from "@capacitor-community/camera-preview";
@@ -546,6 +546,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       weaponRecoil.current = Math.max(0, weaponRecoil.current - delta * 0.95);
       aimBlendRef.current = THREE.MathUtils.damp(aimBlendRef.current, aimModeRef.current ? 1 : 0, 11, delta);
       const heldWeapon = weaponView.current;
+      if (heldWeapon) updateGunAnimations(heldWeapon, delta);
       if (heldWeapon && !reloadingRef.current) {
         const aiming = aimModeRef.current;
         const movementBlend = THREE.MathUtils.clamp(movementSpeedRef.current / 2.4, 0, 1);
@@ -1087,6 +1088,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const stats = getWeaponStats(weapon);
     if (reloading || now - lastShot.current < stats.cooldown) return;
     lastShot.current = now;
+    const cycleClip = weapon === "pistol" || weapon === "pistolsilencer" ? "slide-open"
+      : weapon === "machinegun" ? "charge-open"
+      : weapon === "sniper" || weapon === "snipersand" ? "bolt-open" : null;
+    if (cycleClip) {
+      playGunAnimation(weaponView.current, [cycleClip]);
+      const closeClip = cycleClip.replace("-open", "-close");
+      window.setTimeout(() => playGunAnimation(weaponView.current, [closeClip]), weapon.startsWith("sniper") ? 150 : 75);
+    }
     weaponRecoil.current = Math.min(0.17, weaponRecoil.current + (stats.recoilScale ?? 1) * (stats.scope ? 0.13 : stats.capacity <= 8 ? 0.095 : 0.065));
     if (ammo <= 0) { setMessage(reserveAmmo > 0 ? "MAGAZINE EMPTY — RELOAD" : "NO AMMUNITION — FIND AN AMMO CACHE"); return; }
     setAmmo(a => Math.max(0, a - 1));
@@ -1304,6 +1313,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
 
   function reload() {
     if (reloading || ammo >= getWeaponStats(weapon).capacity || reserveAmmo <= 0 || hp <= 0) return;
+    playGunAnimation(weaponView.current, ["magazine-open", "slide-open", "charge-open", "bolt-open"]);
+    window.setTimeout(() => {
+      playGunAnimation(weaponView.current, ["magazine-close", "slide-close", "charge-close", "bolt-close"]);
+    }, Math.round(getWeaponStats(weapon).reload * 0.52));
     setReloading(true);
     setMessage("RELOADING — COVER YOURSELF");
     if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
