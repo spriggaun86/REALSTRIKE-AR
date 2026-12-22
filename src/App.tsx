@@ -525,6 +525,9 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
 
   useEffect(() => () => {
     if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
+    if (hitNumberTimer.current !== null) window.clearTimeout(hitNumberTimer.current);
+    if (incomingFlashTimer.current !== null) window.clearTimeout(incomingFlashTimer.current);
+    if (damageTimeout.current !== null) window.clearTimeout(damageTimeout.current);
   }, []);
 
   useEffect(() => {
@@ -639,6 +642,23 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
     if (!target || target.userData.dead) return;
     const isHeadshot = hits[0].object.userData.hitZone === "head";
     const damage = isHeadshot ? stats.headshot : stats.damage;
+    const hitCamera = cameraRef.current;
+    if (hitCamera) {
+      const hitPosition = target.position.clone();
+      hitPosition.y += 2.55;
+      const projectedHit = hitPosition.project(hitCamera);
+      if (projectedHit.z > -1 && projectedHit.z < 1) {
+        setHitNumber({
+          left: THREE.MathUtils.clamp((projectedHit.x * 0.5 + 0.5) * 100, 5, 95),
+          top: THREE.MathUtils.clamp((-projectedHit.y * 0.5 + 0.5) * 100, 8, 88),
+          damage,
+          headshot: isHeadshot,
+          key: performance.now()
+        });
+        if (hitNumberTimer.current !== null) window.clearTimeout(hitNumberTimer.current);
+        hitNumberTimer.current = window.setTimeout(() => setHitNumber(null), 850);
+      }
+    }
     target.userData.hp -= damage;
     if (target.userData.healthFill) {
       const ratio = Math.max(0,target.userData.hp / target.userData.maxHp);
