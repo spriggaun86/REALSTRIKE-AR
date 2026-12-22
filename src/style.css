@@ -110,8 +110,8 @@
 .match-arena .touch-btn.aim.active{border-color:#e7c15b;color:#f5d477;box-shadow:0 0 16px #e7c15b66}
 .match-arena .touch-btn.grenade{border-color:#d6ae64}
 .match-arena .touch-btn.shoot{width:82px;height:82px;border:2px solid #e6c26b;background:radial-gradient(circle at 35% 25%,#a24b3d,#36171b 78%);box-shadow:0 0 20px #df5b4c55,inset 0 0 12px #ffd0c022}
-.match-arena .touch-btn.camera{width:54px;height:54px;border:1px solid #79aebe;background:radial-gradient(circle at 35% 25%,#243b46,#081018 76%);color:#d5edf4}
-.match-arena .touch-btn.camera.active{border-color:#40d9ba;color:#75f0d5;box-shadow:0 0 15px #40d9ba55}
+.match-arena .touch-btn.camera-toggle{width:54px;height:54px;border:1px solid #79aebe;background:radial-gradient(circle at 35% 25%,#243b46,#081018 76%);color:#d5edf4}
+.match-arena .touch-btn.camera-toggle.active{border-color:#40d9ba;color:#75f0d5;box-shadow:0 0 15px #40d9ba55}
 .match-arena .camera-glyph{font-size:20px;line-height:1}
 .match-arena .shoot-glyph{font-size:30px}
 .match-controls{position:absolute;z-index:11;left:50%;bottom:12px;transform:translateX(-50%);width:min(440px,38vw);display:flex;align-items:center;gap:5px;padding:7px;background:linear-gradient(180deg,#071018c9,#05090de8);border:1px solid #d5e0e52b;border-radius:4px;box-shadow:0 6px 20px #0008}
