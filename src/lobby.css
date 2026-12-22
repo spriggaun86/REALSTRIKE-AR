@@ -1,0 +1,33 @@
+.rs-screen{position:fixed;inset:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:12px max(18px,env(safe-area-inset-right)) 12px max(18px,env(safe-area-inset-left));color:#f4f7fb;font-family:"Arial Narrow",Roboto,Arial,sans-serif;text-transform:uppercase;user-select:none;background:radial-gradient(ellipse at 50% 120%,#ff3b4d55,transparent 60%),linear-gradient(#ffffff08 1px,transparent 1px) 0 0/34px 34px,linear-gradient(90deg,#ffffff08 1px,transparent 1px) 0 0/34px 34px,#070a12;animation:rs-grid 6s linear infinite}
+@keyframes rs-grid{to{background-position:0 0,0 34px,34px 0,0 0}}
+.rs-screen button,.rs-screen input{font:inherit;text-transform:uppercase}
+.rs-top{display:flex;align-items:center;gap:14px;min-height:44px}
+.rs-logo{font-size:24px;font-weight:900;font-style:italic;letter-spacing:2px}.rs-logo b{color:#ff3b4d}
+.rs-status{flex:1;margin:0;font-size:11px;letter-spacing:1px;text-align:center;color:#8fe9d0}.rs-status.bad{color:#ff8d96}
+.rs-callsign{background:#ffffff10;border:0;border-left:3px solid #ff3b4d;color:#fff;padding:5px 14px;text-align:left;font-weight:900;text-transform:none!important}
+.rs-callsign small{display:block;font-size:8px;color:#9aa6ba;letter-spacing:1.5px}
+.rs-enter{margin:auto;width:min(380px,90%);display:flex;flex-direction:column;gap:10px;text-align:center}
+.rs-enter h1{margin:0;font-size:32px;font-style:italic;letter-spacing:3px}
+.rs-screen input{min-width:0;width:100%;background:#000a;border:1px solid #ffffff38;color:#fff;font-size:16px;padding:11px;text-align:center}
+.rs-enter input{text-transform:none}
+.rs-btn{border:0;background:linear-gradient(#ff5361,#d91f35);color:#fff;font-weight:900;letter-spacing:2px;padding:12px 18px;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);white-space:nowrap}
+.rs-btn.ghost{background:#2a3346}.rs-btn:disabled{opacity:.4}.rs-btn:active,.rs-card.solo:active{transform:scale(.97)}
+.rs-hub{flex:1;min-height:0;display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:12px}
+.rs-card{min-height:0;display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid #ffffff24;background:#111827e8;color:#fff;text-align:left;clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px)}
+.rs-card>span,.rs-row>span{font-size:10px;letter-spacing:3px;color:#ffb648;font-weight:900}
+.rs-card>strong{font-size:30px;font-style:italic;letter-spacing:2px;line-height:1}
+.rs-card em{font-size:10px;color:#9aa6ba;font-style:normal;letter-spacing:1px}
+.rs-card.solo{justify-content:flex-end;background:radial-gradient(circle at 70% 30%,#ff3b4daa,transparent 45%),repeating-linear-gradient(135deg,#ffffff0a 0 2px,transparent 2px 16px),#1a1020}
+.rs-card.solo strong{font-size:52px}.rs-card.solo i{align-self:flex-start;background:#fff;color:#111;font-style:italic;font-weight:900;padding:9px 26px;letter-spacing:2px}
+.rs-row{display:flex;gap:6px;align-items:stretch}.rs-row.between{justify-content:space-between;align-items:center}
+.rs-chip{flex:1;background:#ffffff12;border:1px solid #ffffff30;color:#fff;padding:7px 10px;font-weight:900}.rs-chip.on{background:#ffb648;color:#111}
+.rs-row.between .rs-chip{flex:0}
+.board ol{list-style:none;margin:0;padding:0;overflow:auto;flex:1;min-height:0}
+.board li{display:grid;grid-template-columns:22px 1fr auto;font-size:12px;padding:5px 0;border-bottom:1px solid #ffffff14}.board li b{color:#ffb648}.board li span{text-transform:none}
+.rs-squad{margin:auto;text-align:center}.rs-squad .rs-row{justify-content:center}
+.rs-code{font-size:56px;font-weight:900;letter-spacing:12px}
+.rs-room-badge{position:fixed;z-index:20;top:8px;left:50%;transform:translateX(-50%);padding:5px 10px;background:#000b;color:#8fe9d0;font-size:10px}
+@media(orientation:portrait){.rs-hub{grid-template-columns:1fr;flex:none}.rs-card{min-height:170px}}
+.app.match-app{position:fixed;inset:0;max-width:none;margin:0;padding:0;display:block;overflow:hidden;user-select:none}
+.match-app .match-controls .mode-tabs,.match-app .match-controls .action-row{display:none}
+.match-app header{display:flex}

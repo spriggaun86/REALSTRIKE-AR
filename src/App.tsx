@@ -15,7 +15,7 @@ const WEAPONS: Record<Weapon, { damage: number; headshot: number; capacity: numb
   SNIPER: { damage: 75, headshot: 150, capacity: 5, cooldown: 850, label: "SNIPER RIFLE" }
 };
 
-export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKill?: (kind: string) => void; playerCount?: number; channel?: RealtimeChannel | null; playerId?: string } = {}) {
+export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, autoCamera = false }: { onExit?: () => void; autoCamera?: boolean; onKill?: (kind: string) => void; playerCount?: number; channel?: RealtimeChannel | null; playerId?: string } = {}) {
   const mount = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -36,6 +36,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
   const localGps = useRef<{ latitude: number; longitude: number; heading: number | null } | null>(null);
   const remotePlayers = useRef(new Map<string, THREE.Group>());
   const [aimMode, setAimMode] = useState(false);
+  const aimModeRef = useRef(false);
+  aimModeRef.current = aimMode;
+  const weaponRef = useRef<Weapon>("PISTOL");
   const [movementSpeed, setMovementSpeed] = useState(0);
   const [movementState, setMovementState] = useState("STATIONARY");
   const [grenades, setGrenades] = useState(2);
@@ -266,6 +269,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.05;
     scene.add(floor);
+    scene.add(camera); // the held weapon is a child of the camera and is only drawn if the camera is in the scene
     const grid = new THREE.GridHelper(30, 30, 0x477568, 0x30433f);
     grid.position.y = 0;
     const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
@@ -325,7 +329,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
       const delta = Math.min((timestamp - (lastRender || timestamp - 16.67)) / 1000, 0.05);
       lastRender = timestamp;
       const now = timestamp * 0.001;
-      const desiredFov = aimMode ? (weapon === "SNIPER" ? 16 : 38) : 65;
+      const desiredFov = aimModeRef.current ? (weaponRef.current === "SNIPER" ? 16 : 38) : 65;
       const nextFov = THREE.MathUtils.damp(camera.fov, desiredFov, 13, delta);
       if (Math.abs(camera.fov - nextFov) > 0.015) {
         camera.fov = nextFov;
@@ -378,7 +382,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
       targets.current = [];
       ammoPickups.current = [];
     };
-  }, [spawnTargets, aimMode, playerCount]);
+  }, [spawnTargets, playerCount]);
 
   useEffect(() => {
     if (!channel || !playerId) return;
@@ -562,7 +566,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
         }
       });
     };
-  }, [weapon, aimMode]);
+  }, [weapon, playerCount]);
 
   useEffect(() => {
     const view = weaponView.current;
@@ -591,7 +595,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
       view.rotation.copy(baseRotation);
     }
     return () => cancelAnimationFrame(frame);
-  }, [reloading, weapon, aimMode]);
+  }, [reloading, weapon]);
 
   useEffect(() => () => {
     if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
@@ -693,6 +697,29 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
     }
   }
 
+  weaponRef.current = weapon;
+  const audio = useRef<AudioContext | null>(null);
+  /** Short synthesized gunshot, so no audio files are needed. */
+  function shotSound(kind: Weapon) {
+    try {
+      const ctx = (audio.current ??= new AudioContext());
+      void ctx.resume();
+      const length = kind === "SNIPER" ? 0.45 : kind === "AR" ? 0.1 : 0.18;
+      const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 3);
+      const source = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = kind === "SNIPER" ? 1400 : 2600;
+      source.buffer = buffer;
+      source.connect(filter).connect(ctx.destination);
+      source.start();
+    } catch (error) { console.warn("[realstrike] sound unavailable", error); }
+  }
+  useEffect(() => () => { void audio.current?.close(); }, []);
+  useEffect(() => { if (autoCamera) void enableCamera(); }, []);
+
   const fire = useCallback(() => {
     const now = performance.now();
     const stats = WEAPONS[weapon];
@@ -700,6 +727,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
     lastShot.current = now;
     if (ammo <= 0) { setMessage(reserveAmmo > 0 ? "MAGAZINE EMPTY — RELOAD" : "NO AMMUNITION — FIND AN AMMO CACHE"); return; }
     setAmmo(a => Math.max(0, a - 1));
+    shotSound(weapon);
+    navigator.vibrate?.(25);
     const scene = sceneRef.current;
     if (!scene) return;
     const camera = cameraRef.current;
@@ -873,22 +902,24 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "" }: { onKi
       setMessage("CAMERA COULD NOT STOP — CLOSE AND REOPEN THE MATCH");
     }
   }
-  return <main className={cameraOn && Capacitor.isNativePlatform() ? "app native-camera-live" : "app"}>
+  return <main className={cameraOn && Capacitor.isNativePlatform() ? "app match-app native-camera-live" : "app match-app"}>
     <header className="match-header">
       <div className="brand"><span className="mark">R</span><div><b>REALSTRIKE</b><small>TACTICAL OPERATIONS</small></div></div>
-      <div className="match-top-right"><span className="match-live"><i /> LIVE SESSION</span><span className="match-ping">PING --</span><button className="match-menu" aria-label="Match menu" onClick={() => setMessage("MATCH MENU — SAFE PLAY AREA ONLY")}>Ⅱ</button></div>
+      <div className="match-top-right">{onExit && <button className="match-menu" aria-label="Leave match" onClick={onExit}>✕</button>}</div>
     </header>
     <section className="arena match-arena">
       <video ref={video} autoPlay playsInline muted className={cameraOn ? "camera live" : "camera"} />
       <div ref={mount} className="three-view" />
-      <div className="match-label"><b>{mode === "survival" ? "SURVIVAL OPS" : "BATTLE ROYALE"}</b><span>SECTOR 07 · TRAINING</span></div>
+      <div className="match-label"><b>{mode === "survival" ? "SURVIVAL OPS" : "BATTLE ROYALE"}</b><span>SECTOR 07</span></div>
       <div className="top-hud">
         <div className="health"><small>PLAYER HEALTH</small><strong>{hp} HP</strong><div className="bar"><span style={{ width: hp + "%" }} /></div></div>
         <div className="score"><small>{mode === "survival" ? "WAVE " + wave : "RIVALS ELIMINATED"}</small><strong>{mode === "survival" ? String(wave).padStart(2, "0") : kills.toString().padStart(2, "0")}</strong>{mode === "battle" && <small className="points">ALIVE {targets.current.filter(t => !t.userData.dead).length + (hp > 0 ? 1 : 0)}</small>}<small className="points">SCORE {score.toString().padStart(5, "0")}</small></div>
       </div>
       {aimMode && weapon === "SNIPER" && <div className="sniper-scope" aria-label="Sniper scope, approximately four-times virtual magnification"><div className="scope-reticle"><i /><b /><em /></div><span className="scope-magnification">4× OPTIC</span><span className="scope-range">RANGE VIEW</span></div>}
       <div className="crosshair" style={{ left: aimPoint.x + "%", top: aimPoint.y + "%" }}><span /><span /></div>
-      {incomingFlash && <div className="incoming-damage-flash" aria-label="You have been hit" />}\n      {hitNumber && <div key={hitNumber.key} className={hitNumber.headshot ? "damage-number headshot" : "damage-number"} style={{left: hitNumber.left + "%", top: hitNumber.top + "%"}}><strong>{hitNumber.damage}</strong><small>{hitNumber.headshot ? "HEADSHOT" : "DAMAGE"}</small></div>}\n      {damageArrow && <div className="damage-arrow" style={{ left: damageArrow.left + "%", top: damageArrow.top + "%", transform: `translate(-50%,-50%) rotate(${damageArrow.angle}deg)` }} aria-label="Incoming damage direction"><span /></div>}
+      {incomingFlash && <div className="incoming-damage-flash" aria-label="You have been hit" />}
+      {hitNumber && <div key={hitNumber.key} className={hitNumber.headshot ? "damage-number headshot" : "damage-number"} style={{left: hitNumber.left + "%", top: hitNumber.top + "%"}}><strong>{hitNumber.damage}</strong><small>{hitNumber.headshot ? "HEADSHOT" : "DAMAGE"}</small></div>}
+      {damageArrow && <div className="damage-arrow" style={{ left: damageArrow.left + "%", top: damageArrow.top + "%", transform: `translate(-50%,-50%) rotate(${damageArrow.angle}deg)` }} aria-label="Incoming damage direction"><span /></div>}
       <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "CAMERA ON" : "3D RANGE"} · {movementState} {movementSpeed.toFixed(1)} m/s</span></div>
       <div className="touch-joystick" onPointerDown={joystickDown} onPointerMove={joystickMove} onPointerUp={joystickUp} onPointerCancel={joystickUp} aria-label="Aim control"><div className="joystick-arrows">⌖</div><div className="joystick-knob" /></div>
       <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onClick={fire} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>

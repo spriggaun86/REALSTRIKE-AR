@@ -25,6 +25,7 @@ async function run(name, { anonymousDisabled = false, takenName = false }, check
       if (takenName) return reply(409, { code: "23505", message: "duplicate key value" });
       return reply(200, { user_id: userId, username: route.request().postDataJSON().p_username, total_kills: 0 });
     }
+    if (url.pathname === "/rest/v1/game_rooms" && route.request().method() === "POST") return reply(201, { ...route.request().postDataJSON(), id: userId, status: "waiting" });
     // Delay the profile lookup so it lands after registration (the old bounce-back bug).
     if (url.searchParams.has("user_id")) await new Promise(r => setTimeout(r, 1000));
     return reply(200, []);
@@ -49,8 +50,13 @@ try {
   await run("new player gets in and stays in", {}, async (page, calls) => {
     await visible(page, "YOU'RE IN");
     await page.waitForTimeout(1500);
-    assert.ok(await page.getByRole("button", { name: "CREATE ONLINE ROOM" }).isVisible());
+    assert.ok(await page.getByRole("button", { name: "CREATE SQUAD" }).isVisible());
     assert.ok(calls.includes("/auth/v1/signup") && calls.includes("/rest/v1/rpc/register_player"));
+  });
+  await run("solo goes straight into a match and can leave", {}, async page => {
+    await page.getByRole("button", { name: /SOLO/ }).click();
+    await page.getByRole("button", { name: "Leave match" }).click();
+    await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
   });
   await run("disabled guest sign-in is explained", { anonymousDisabled: true }, page => visible(page, "anonymous_provider_disabled"));
   await run("taken username is explained", { takenName: true }, page => visible(page, "THAT NAME IS TAKEN"));
