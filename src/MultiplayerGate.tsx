@@ -258,6 +258,7 @@ export default function MultiplayerGate() {
   async function leaveRoom() {
     if (!room || !session?.user) return;
     setBusy(true);
+    let leaveNotice = "YOU LEFT THE ROOM";
     if (room.host_user_id === session.user.id) {
       const { data: closedRoom, error: closeError } = await supabase.from("game_rooms")
         .update({ status: "cancelled" }).eq("id", room.id)
@@ -271,7 +272,7 @@ export default function MultiplayerGate() {
         const sent = await channel.current?.send({
           type: "broadcast", event: "room_closed", payload: { hostId: session.user.id }
         });
-        if (sent !== "ok") setNotice("ROOM CLOSED, BUT THE LOBBY CLOSE SIGNAL FAILED");
+        if (sent !== "ok") leaveNotice = "ROOM CLOSED, BUT THE LOBBY CLOSE SIGNAL FAILED";
       }
     }
     const { error: leaveError } = await supabase.from("room_players")
@@ -281,7 +282,7 @@ export default function MultiplayerGate() {
       setBusy(false);
       return;
     }
-    setRoom(null); setLaunched(false); setLoadout(null); setBusy(false); setNotice("YOU LEFT THE ROOM");
+    setRoom(null); setLaunched(false); setLoadout(null); setBusy(false); setNotice(leaveNotice);
   }
 
   async function recordKill() {
