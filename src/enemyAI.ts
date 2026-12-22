@@ -33,12 +33,13 @@ export function stepEnemyAI(
   // The imported character models face local -Z; turn that forward axis at the player.
   enemy.rotation.y = Math.atan2(dx, dz) + Math.PI;
 
+  const groundY = typeof enemy.userData.groundY === "number" ? enemy.userData.groundY : 0;
   if (isDrone) {
-    enemy.position.y = 0.9 + Math.sin(elapsedSeconds * 2.5 + index) * 0.12;
+    enemy.position.y = groundY + 0.9 + Math.sin(elapsedSeconds * 2.5 + index) * 0.12;
   } else {
     const gait = moving ? 8.5 : 3.2;
     const amplitude = moving ? 0.045 : 0.012;
-    enemy.position.y = Math.abs(Math.sin(elapsedSeconds * gait + index)) * amplitude;
+    enemy.position.y = groundY + Math.abs(Math.sin(elapsedSeconds * gait + index)) * amplitude;
   }
 
   return { distance, moving };
