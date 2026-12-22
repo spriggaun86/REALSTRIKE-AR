@@ -1,11 +1,15 @@
 import * as THREE from "three";
 
 /**
- * Lightweight frame-rate-independent enemy steering for the prototype arena.
- * The player is the camera rig. Enemies close distance, face the player, and
- * stop at a readable melee range instead of remaining as stationary targets.
+ * Enemy crowd steering. Each enemy receives a stable ring slot around the
+ * tracked player so a horde surrounds the player instead of collapsing into
+ * one point and visually clipping through itself.
  */
-export type EnemyStep = { distance: number; moving: boolean; motion: "idle" | "walk" | "run" | "attack" };
+export type EnemyStep = {
+  distance: number;
+  moving: boolean;
+  motion: "idle" | "walk" | "run" | "attack";
+};
 
 export function stepEnemyAI(
   enemy: THREE.Group,
@@ -16,33 +20,46 @@ export function stepEnemyAI(
 ): EnemyStep {
   if (enemy.userData.dead) return { distance: Infinity, moving: false, motion: "idle" };
 
-  const dx = playerPosition.x - enemy.position.x;
-  const dz = playerPosition.z - enemy.position.z;
-  const distance = Math.hypot(dx, dz);
+  const dxToPlayer = playerPosition.x - enemy.position.x;
+  const dzToPlayer = playerPosition.z - enemy.position.z;
+  const playerDistance = Math.hypot(dxToPlayer, dzToPlayer);
   const isDrone = enemy.userData.kind === "DRONE";
-  const stopDistance = isDrone ? 2.35 : 1.62;
-  const moving = distance > stopDistance;
-  const motion: EnemyStep["motion"] = !moving ? "attack" : distance > 4.8 ? "run" : "walk";
 
-  if (moving && distance > 0.001) {
+  // Eight approach lanes per ring; additional enemies use wider rings.
+  const ring = Math.floor(index / 8);
+  const slot = index % 8;
+  const angle = (slot / 8) * Math.PI * 2 + ring * 0.19;
+  const ringRadius = (isDrone ? 2.55 : 1.72) + ring * 0.72;
+  const slotX = playerPosition.x + Math.sin(angle) * ringRadius;
+  const slotZ = playerPosition.z + Math.cos(angle) * ringRadius;
+  const dx = slotX - enemy.position.x;
+  const dz = slotZ - enemy.position.z;
+  const slotDistance = Math.hypot(dx, dz);
+  const moving = slotDistance > 0.14;
+  const attackRange = ringRadius + 0.3;
+  const attacking = !isDrone && playerDistance <= attackRange;
+  const motion: EnemyStep["motion"] = attacking ? "attack" :
+    moving ? (slotDistance > 4.8 ? "run" : "walk") : "idle";
+
+  if (moving && slotDistance > 0.001) {
     const speed = isDrone ? 1.55 : motion === "run" ? 2.05 : 1.35;
-    const travel = Math.min(distance - stopDistance, speed * deltaSeconds);
-    enemy.position.x += (dx / distance) * travel;
-    enemy.position.z += (dz / distance) * travel;
+    const travel = Math.min(slotDistance, speed * deltaSeconds);
+    enemy.position.x += (dx / slotDistance) * travel;
+    enemy.position.z += (dz / slotDistance) * travel;
   }
 
-  // The imported character models face local -Z; turn that forward axis at the player.
-  enemy.rotation.y = Math.atan2(dx, dz) + Math.PI;
-  enemy.rotation.x = THREE.MathUtils.damp(enemy.rotation.x, !moving && !isDrone ? 0.16 : 0, 8, deltaSeconds);
+  // Turn the enemy's forward axis toward the real camera/player position.
+  enemy.rotation.y = Math.atan2(dxToPlayer, dzToPlayer) + Math.PI;
+  enemy.rotation.x = THREE.MathUtils.damp(enemy.rotation.x, attacking ? 0.16 : 0, 8, deltaSeconds);
 
   const groundY = typeof enemy.userData.groundY === "number" ? enemy.userData.groundY : 0;
   if (isDrone) {
     enemy.position.y = groundY + 0.9 + Math.sin(elapsedSeconds * 2.5 + index) * 0.12;
   } else {
     const gait = motion === "run" ? 12 : moving ? 8.5 : 3.2;
-    const amplitude = moving ? 0.045 : 0.012;
-    enemy.position.y = groundY + Math.abs(Math.sin(elapsedSeconds * gait + index)) * amplitude;
+    const bob = moving ? 0.045 : 0.012;
+    enemy.position.y = groundY + Math.abs(Math.sin(elapsedSeconds * gait + index)) * bob;
   }
 
-  return { distance, moving, motion };
+  return { distance: playerDistance, moving, motion };
 }
