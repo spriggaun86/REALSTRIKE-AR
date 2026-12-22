@@ -14,7 +14,7 @@ const WEAPONS: Record<Weapon, { damage: number; headshot: number; capacity: numb
   SNIPER: { damage: 75, headshot: 150, capacity: 5, cooldown: 850, label: "SNIPER RIFLE" }
 };
 
-export function Game() {
+export function Game({ onKill }: { onKill?: () => void } = {}) {
   const mount = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -632,6 +632,7 @@ export function Game() {
       target.visible = false;
       setScore(s => s + (target.userData.kind === "DRONE" ? 150 : target.userData.kind === "RIVAL" ? 200 : 100));
       setKills(k => k + 1);
+      onKill?.();
       setMessage(`${isHeadshot ? "HEADSHOT" : "ELIMINATED"} — ${target.userData.kind} DOWN`);
       const remaining = targets.current.filter(t => !t.userData.dead).length;
       if (remaining === 0 && mode === "survival") {
@@ -643,7 +644,7 @@ export function Game() {
     } else {
       setMessage(`${isHeadshot ? "HEADSHOT" : "BODY HIT"} — ${damage} DAMAGE · ${target.userData.hp} HP LEFT`);
     }
-  }, [ammo, weapon, mode, reloading, reserveAmmo]);
+  }, [ammo, weapon, mode, reloading, reserveAmmo, onKill]);
 
   const joystickDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
