@@ -18,7 +18,7 @@ async function run(name, { anonymousDisabled = false, takenName = false }, check
     calls.push(url.pathname);
     const reply = (status, body) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "x-supabase-api-version": "2024-01-01" }, body: JSON.stringify(body) });
     if (url.pathname === "/auth/v1/signup") {
-      if (anonymousDisabled) return reply(422, { code: "anonymous_provider_disabled", message: "Anonymous sign-ins are disabled" });
+      if (anonymousDisabled) return reply(422, { code: 422, error_code: "anonymous_provider_disabled", msg: "Anonymous sign-ins are disabled" });
       return reply(200, { access_token: token, token_type: "bearer", expires_in: 3600, expires_at: 4102444800, refresh_token: "test", user });
     }
     if (url.pathname === "/rest/v1/rpc/register_player") {
