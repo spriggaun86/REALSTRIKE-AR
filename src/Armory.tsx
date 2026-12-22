@@ -17,6 +17,9 @@ export default function Armory({ onDeploy, onBack }: { onDeploy: (loadout: Weapo
     Object.fromEntries(ALL_WEAPONS.map(w => [w, getWeaponAttachments(w)])) as Record<Weapon, WeaponAttachments>
   );
   const [images, setImages] = useState<Partial<Record<Weapon, string>>>({});
+  const toggle = (weapon: Weapon) => setPicked(current => current.includes(weapon)
+    ? current.filter(item => item !== weapon)
+    : current.length < 3 ? [...current, weapon] : current);
   useEffect(() => { void renderThumbnails().then(setImages); }, [attachments]);
   function updateAttachment<K extends keyof WeaponAttachments>(slot: K, value: WeaponAttachments[K]) {
     const next = { ...attachments[customWeapon], [slot]: value };
@@ -34,7 +37,7 @@ export default function Armory({ onDeploy, onBack }: { onDeploy: (loadout: Weapo
       }}>DEPLOY</button>
     </header>
     <div className="rs-guns">
-      {ALL_WEAPONS.map(w => <button key={w} className={(picked.includes(w) ? "rs-gun on" : "rs-gun") + (customWeapon === w ? " customizing" : "")} aria-pressed={picked.includes(w)} onClick={() => setCustomWeapon(w)}>
+      {ALL_WEAPONS.map(w => <button key={w} className={(picked.includes(w) ? "rs-gun on" : "rs-gun") + (customWeapon === w ? " customizing" : "")} aria-pressed={picked.includes(w)} onClick={() => { setCustomWeapon(w); toggle(w); }}>
         {picked.includes(w) && <b>{picked.indexOf(w) + 1}</b>}
         {images[w] ? <img src={images[w]} alt="" /> : <i />}
         <strong>{WEAPONS[w].label}</strong>
