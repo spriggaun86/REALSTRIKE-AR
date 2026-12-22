@@ -6,7 +6,6 @@ import { DEFAULT_LOADOUT, getWeaponStats, loadArms, loadGun, type Weapon } from 
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { CameraPreview } from "@capacitor-community/camera-preview";
-import { DeviceOrientationControls } from "three/examples/jsm/controls/DeviceOrientationControls.js";
 import { NativeAR } from "./nativeAR";
 
 type Mode = "survival" | "battle";
@@ -20,7 +19,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const stream = useRef<MediaStream | null>(null);
   const nativeCameraActive = useRef(false);
   const cameraPreviewActive = useRef(false);
-  const deviceOrientationControls = useRef<DeviceOrientationControls | null>(null);
+  const deviceOrientationHandler = useRef<((event: DeviceOrientationEvent) => void) | null>(null);
   const arGroundPosition = useRef<THREE.Vector3 | null>(null);
   const arGroundLocked = useRef(false);
   const arSpawned = useRef(false);
@@ -459,7 +458,6 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           });
         }
       });
-      deviceOrientationControls.current?.update();
       renderer.render(scene, camera);
     };
     animate(0);
@@ -759,8 +757,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       void CameraPreview.stop().catch(() => undefined);
       cameraPreviewActive.current = false;
     }
-    deviceOrientationControls.current?.disconnect();
-    deviceOrientationControls.current = null;
+    if (deviceOrientationHandler.current) {
+      window.removeEventListener("deviceorientation", deviceOrientationHandler.current, true);
+      deviceOrientationHandler.current = null;
+    }
     document.documentElement.style.backgroundColor = "";
     document.body.style.backgroundColor = "";
     const root = document.getElementById("root");
@@ -790,9 +790,29 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld(true);
       delete camera.userData.arProjection;
-      deviceOrientationControls.current?.disconnect();
-      deviceOrientationControls.current = new DeviceOrientationControls(camera);
-      deviceOrientationControls.current.connect();
+      if (deviceOrientationHandler.current) {
+        window.removeEventListener("deviceorientation", deviceOrientationHandler.current, true);
+      }
+      const zee = new THREE.Vector3(0, 0, 1);
+      const euler = new THREE.Euler();
+      const q0 = new THREE.Quaternion();
+      const q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2);
+      const onOrientation = (event: DeviceOrientationEvent) => {
+        if (event.alpha === null || event.beta === null || event.gamma === null) return;
+        const screenAngle = (window.screen.orientation?.angle ?? 0) * Math.PI / 180;
+        euler.set(
+          THREE.MathUtils.degToRad(event.beta),
+          THREE.MathUtils.degToRad(event.alpha),
+          -THREE.MathUtils.degToRad(event.gamma),
+          "YXZ"
+        );
+        camera.quaternion.setFromEuler(euler);
+        camera.quaternion.multiply(q1);
+        camera.quaternion.multiply(q0.setFromAxisAngle(zee, -screenAngle));
+        camera.updateMatrixWorld(true);
+      };
+      deviceOrientationHandler.current = onOrientation;
+      window.addEventListener("deviceorientation", onOrientation, true);
     }
     setCameraOn(true);
     setMessage("LIVE CAMERA OVERLAY — ARCORE WORLD TRACKING UNAVAILABLE ON THIS DEVICE");
@@ -1095,8 +1115,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         await CameraPreview.stop();
         cameraPreviewActive.current = false;
       }
-      deviceOrientationControls.current?.disconnect();
-      deviceOrientationControls.current = null;
+      if (deviceOrientationHandler.current) {
+        window.removeEventListener("deviceorientation", deviceOrientationHandler.current, true);
+        deviceOrientationHandler.current = null;
+      }
       stream.current?.getTracks().forEach(track => track.stop());
       stream.current = null;
       if (video.current) video.current.srcObject = null;
