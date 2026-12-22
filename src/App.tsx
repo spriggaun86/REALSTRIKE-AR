@@ -111,7 +111,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     targets.current.forEach(t => {
       scene.remove(t);
       t.traverse(o => {
-        if (o instanceof THREE.Mesh) {
+        if (o instanceof THREE.Mesh && !o.userData.shared) {
           o.geometry.dispose();
           const m = o.material;
           if (Array.isArray(m)) m.forEach(x => x.dispose()); else m.dispose();
@@ -471,7 +471,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       renderer.dispose();
       if (mount.current?.contains(renderer.domElement)) mount.current.removeChild(renderer.domElement);
       scene.traverse(o => {
-        if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
+        if ((o instanceof THREE.Mesh || o instanceof THREE.LineSegments) && !o.userData.shared) {
           o.geometry.dispose();
           const m = o.material;
           if (Array.isArray(m)) m.forEach(x => x.dispose()); else m.dispose();
