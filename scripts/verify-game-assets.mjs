@@ -12,9 +12,11 @@ function readGlb(buffer, file) {
   return JSON.parse(buffer.toString("utf8", 20, 20 + jsonLength).trim());
 }
 
-async function inspect(file, requiredAnimations = []) {
+async function inspect(file, requiredAnimations = [], minimumBytes = 1024) {
   const info = await stat(file).catch(() => null);
-  if (!info || info.size < 1024) throw new Error(`Required game asset is missing or too small: ${file}`);
+  if (!info || info.size < minimumBytes) {
+    throw new Error(`Required game asset is missing, outdated or too small: ${file} (minimum ${minimumBytes} bytes)`);
+  }
   const gltf = readGlb(await readFile(file), file);
   const animations = (gltf.animations ?? []).map(animation => animation.name ?? "");
   for (const pattern of requiredAnimations) {
@@ -29,7 +31,7 @@ await inspect("public/models/zombies/zombie-male.glb", [/idle/i, /walk/i, /punch
 await inspect("public/models/zombies/zombie-female.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
 await inspect("public/models/drone.glb", [/^idle$/i, /^attack$/i, /^hit$/i]);
 await inspect("public/models/arms/arms.glb");
-await inspect("public/models/guns/pistol.glb");
-await inspect("public/models/guns/machinegun.glb");
-await inspect("public/models/guns/sniper.glb");
-console.log("[assets] Required playable character, drone, arm and starter weapon assets verified.");
+await inspect("public/models/guns/pistol.glb", [/slide-open/i, /magazine-open/i], 600000);
+await inspect("public/models/guns/machinegun.glb", [/magazine-open/i, /charge-open/i], 1000000);
+await inspect("public/models/guns/sniper.glb", [/bolt-open/i, /magazine-open/i, /bipod-open/i], 1500000);
+console.log("[assets] Required animated zombies, drone, arm rig and detailed animated weapon models verified.");
