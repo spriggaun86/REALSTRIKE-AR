@@ -165,8 +165,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       processedEliminations.current.add(payload.victimId);
       if (payload.victimId !== playerId) {
         const victim = remotePlayers.current.get(payload.victimId);
-        if (victim) victim.visible = false;
-        setRemoteAliveCount(value => Math.max(0, value - 1));
+        if (victim) {
+          if (victim.visible) {
+            victim.visible = false;
+            setRemoteAliveCount(value => Math.max(0, value - 1));
+          }
+        } else {
+          setRemoteAliveCount(value => Math.max(0, value - 1));
+        }
       }
       if (payload.killerId === playerId) {
         setKills(value => value + 1);
@@ -720,6 +726,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         const pack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 0.18), dark);
         pack.position.set(0, 1.3, 0.24);
         avatar.add(pack);
+        avatar.userData.playerId = payload.playerId;
         avatar.userData.targetX = 0;
         avatar.userData.targetZ = 6;
         scene.add(avatar);
