@@ -294,7 +294,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     // when the authored zombie GLBs have not finished loading.
     if (mode === "survival" && !zombiesReady) return;
 
-    const mat = (color: number, roughness = 0.82, metalness = 0)
+    const mat = (color: number, roughness = 0.82, metalness = 0) =>
       new THREE.MeshStandardMaterial({ color, roughness, metalness });
     const box = (parent: THREE.Object3D, size: [number, number, number], material: THREE.Material,
       pos: [number, number, number]) => {
