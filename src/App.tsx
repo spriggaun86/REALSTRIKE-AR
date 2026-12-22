@@ -14,7 +14,7 @@ const WEAPONS: Record<Weapon, { damage: number; headshot: number; capacity: numb
   SNIPER: { damage: 75, headshot: 150, capacity: 5, cooldown: 850, label: "SNIPER RIFLE" }
 };
 
-export function Game({ onKill }: { onKill?: () => void } = {}) {
+export function Game({ onKill, playerCount = 1 }: { onKill?: (kind: string) => void; playerCount?: number } = {}) {
   const mount = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -245,7 +245,7 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
     const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
     gridMaterials.forEach(m => { (m as THREE.Material & { transparent?: boolean; opacity?: number }).transparent = true; (m as THREE.Material & { opacity?: number }).opacity = 0.28; });
     scene.add(grid);
-    spawnTargets(scene, 5);
+    spawnTargets(scene, Math.min(4 + wave + (playerCount - 1) * 2, 20));
     ammoPickups.current = [];
     const pickupMat = new THREE.MeshStandardMaterial({ color: 0xd9a83f, metalness: 0.55, roughness: 0.38, emissive: 0x5a3508, emissiveIntensity: 0.5 });
     const pickupDark = new THREE.MeshStandardMaterial({ color: 0x17232b, metalness: 0.25, roughness: 0.7 });
@@ -348,11 +348,11 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
       targets.current = [];
       ammoPickups.current = [];
     };
-  }, [spawnTargets, aimMode]);
+  }, [spawnTargets, aimMode, playerCount, wave]);
 
   useEffect(() => {
-    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave, 8) : 5);
-  }, [mode, wave, spawnTargets]);
+    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, 20) : 5);
+  }, [mode, wave, spawnTargets, playerCount]);
 
   useEffect(() => {
     if (reloadTimer.current !== null) {
@@ -671,7 +671,7 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
       target.visible = false;
       setScore(s => s + (target.userData.kind === "DRONE" ? 150 : target.userData.kind === "RIVAL" ? 200 : 100));
       setKills(k => k + 1);
-      onKill?.();
+      onKill?.(target.userData.kind);
       setMessage(`${isHeadshot ? "HEADSHOT" : "ELIMINATED"} — ${target.userData.kind} DOWN`);
       const remaining = targets.current.filter(t => !t.userData.dead).length;
       if (remaining === 0 && mode === "survival") {
@@ -737,7 +737,7 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
             target.visible = false;
             setScore(value => value + (target.userData.kind === "DRONE" ? 150 : target.userData.kind === "RIVAL" ? 200 : 100));
             setKills(value => value + 1);
-            onKill?.();
+            onKill?.(target.userData.kind);
           }
         }
       });
@@ -830,7 +830,7 @@ export function Game({ onKill }: { onKill?: () => void } = {}) {
       <div className={reloading ? "ammo-row match-ammo-row is-reloading" : "ammo-row match-ammo-row"}><span>{WEAPONS[weapon].label}</span><strong>{ammo} / {WEAPONS[weapon].capacity}</strong><small className="reserve-count">+{reserveAmmo}</small><button className="reload" onClick={reload} disabled={reloading || ammo >= WEAPONS[weapon].capacity || reserveAmmo <= 0}>{reloading ? "RELOADING..." : "RELOAD"}</button></div>
       <div className="action-row match-action-row"><button className="secondary" onClick={toggleCamera}>{cameraOn ? "TURN CAMERA OFF" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
       {hp <= 0 && <button className="restart" onClick={() => changeMode(mode)}>RESTART {mode === "survival" ? "SURVIVAL" : "BATTLE ROYALE"}</button>}
-      <p className="notice">Ammo caches spawn around the range. Tap a glowing supply case to collect 18 reserve rounds. Reloading takes time and only transfers rounds from reserve ammunition. Both modes now have distinct target behaviour: Survival scales zombie/drone waves; Battle Royale pits you against rival training units with an alive count. These are local gameplay simulations, not connected online opponents yet. Shared AR tracking and network matchmaking remain to be built.</p>
+      <p className="notice">Ammo caches spawn around the range. Tap a glowing supply case to collect 18 reserve rounds. Reloading takes time and only transfers rounds from reserve ammunition. PvE waves scale enemy count with the selected squad size (1–4) and wave number. Zombies and drones both award leaderboard kills. Shared enemy health, positions and combat still need their realtime multiplayer layer.</p>
     </section>
   </main>;
 }
