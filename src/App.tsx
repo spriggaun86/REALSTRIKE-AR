@@ -755,6 +755,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         scene.add(avatar);
         remotePlayers.current.set(payload.playerId, avatar);
       }
+      // A player who reconnects keeps their cached model; make it visible again.
+      avatar.visible = true;
       const latScale = 111320;
       const east = (payload.longitude - localGps.current.longitude) * latScale * Math.cos(localGps.current.latitude * Math.PI / 180);
       const north = (payload.latitude - localGps.current.latitude) * latScale;
@@ -769,11 +771,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         (entries as Array<{ user_id?: string }>).forEach(entry => activeIds.add(entry.user_id ?? key));
       });
       remotePlayers.current.forEach((avatar, id) => {
-        if (!activeIds.has(id) && avatar.visible) {
-          avatar.visible = false;
-          setRemoteAliveCount(value => Math.max(0, value - 1));
-        }
+        avatar.visible = activeIds.has(id);
       });
+      setRemoteAliveCount(Math.max(0, [...activeIds].filter(id => id !== playerId).length));
     });
     return () => {
       remotePlayers.current.forEach(avatar => sceneRef.current?.remove(avatar));
