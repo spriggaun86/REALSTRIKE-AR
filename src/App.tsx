@@ -5,7 +5,7 @@ import { CameraPreview } from "@capacitor-community/camera-preview";
 
 type Mode = "survival" | "battle";
 type Weapon = "PISTOL" | "AR" | "SNIPER";
-type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; limbs?: THREE.Group[] } };
+type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
 type DamageArrow = { left: number; top: number; angle: number };
 
 const WEAPONS: Record<Weapon, { damage: number; headshot: number; capacity: number; cooldown: number; label: string }> = {
@@ -168,6 +168,18 @@ export function Game() {
         box(g, [0.18, 0.18, 0.12], armor, [0.31, 0.92, -0.08]);
       }
 
+      // Visible in-world health bar above each enemy; excluded from hit testing.
+      const healthRoot = new THREE.Group();
+      healthRoot.position.set(0, drone ? 1.95 : 2.38, 0);
+      const healthBack = new THREE.Mesh(new THREE.BoxGeometry(0.78,0.075,0.035), new THREE.MeshBasicMaterial({color:0x101418}));
+      healthBack.raycast = () => {};
+      healthRoot.add(healthBack);
+      const healthFill = new THREE.Mesh(new THREE.BoxGeometry(0.72,0.045,0.045), new THREE.MeshBasicMaterial({color:0x49d17d}));
+      healthFill.position.z = 0.025;
+      healthFill.raycast = () => {};
+      healthRoot.add(healthFill);
+      g.add(healthRoot);
+      g.userData.healthFill = healthFill;
       g.traverse(o => {
         if (o instanceof THREE.Mesh && !o.userData.target) {
           o.userData.target = g;
@@ -510,6 +522,12 @@ export function Game() {
     const isHeadshot = hits[0].object.userData.hitZone === "head";
     const damage = isHeadshot ? stats.headshot : stats.damage;
     target.userData.hp -= damage;
+    if (target.userData.healthFill) {
+      const ratio = Math.max(0,target.userData.hp / target.userData.maxHp);
+      target.userData.healthFill.scale.x = ratio;
+      target.userData.healthFill.position.x = -0.36 * (1-ratio);
+      (target.userData.healthFill.material as THREE.MeshBasicMaterial).color.set(ratio > 0.5 ? 0x49d17d : ratio > 0.25 ? 0xffc247 : 0xff4141);
+    }
     if (target.userData.hp <= 0) {
       target.userData.dead = true;
       target.visible = false;
@@ -569,6 +587,12 @@ export function Game() {
         if (target.userData.dead) return;
         if (target.position.distanceTo(blastPoint) < 3.2) {
           target.userData.hp -= 80;
+          if (target.userData.healthFill) {
+            const ratio = Math.max(0,target.userData.hp / target.userData.maxHp);
+            target.userData.healthFill.scale.x = ratio;
+            target.userData.healthFill.position.x = -0.36 * (1-ratio);
+            (target.userData.healthFill.material as THREE.MeshBasicMaterial).color.set(ratio > 0.5 ? 0x49d17d : ratio > 0.25 ? 0xffc247 : 0xff4141);
+          }
           if (target.userData.hp <= 0) {
             target.userData.dead = true;
             target.visible = false;
