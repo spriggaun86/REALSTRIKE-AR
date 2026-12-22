@@ -126,7 +126,7 @@ if (appGradle.includes("kotlinOptions {")) {
     "kotlinOptions { jvmTarget = '21' }"
   );
 } else {
-  appGradle = appGradle.replace("android {", "android {\n    kotlinOptions { jvmTarget = '17' }");
+  appGradle = appGradle.replace("android {", "android {\n    kotlinOptions { jvmTarget = '21' }");
 }
 if (!appGradle.includes("io.github.sceneview:arsceneview:2.3.0")) {
   appGradle = appGradle.replace(
