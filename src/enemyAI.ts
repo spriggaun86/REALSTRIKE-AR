@@ -29,14 +29,14 @@ export function stepEnemyAI(
   const ring = Math.floor(index / 8);
   const slot = index % 8;
   const angle = (slot / 8) * Math.PI * 2 + ring * 0.19;
-  const ringRadius = (isDrone ? 2.55 : 1.72) + ring * 0.72;
+  const ringRadius = (isDrone ? 5.0 : 4.4) + ring * 0.85;
   const slotX = playerPosition.x + Math.sin(angle) * ringRadius;
   const slotZ = playerPosition.z + Math.cos(angle) * ringRadius;
   const dx = slotX - enemy.position.x;
   const dz = slotZ - enemy.position.z;
   const slotDistance = Math.hypot(dx, dz);
   const moving = slotDistance > 0.14;
-  const attackRange = ringRadius + 0.3;
+  const attackRange = ringRadius + 0.45;
   // Play a punch only during the short window opened by the combat cooldown.
   // Staying inside melee range must not make the zombie loop its attack forever.
   const attacking = playerDistance <= attackRange &&
