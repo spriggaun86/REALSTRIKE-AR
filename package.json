@@ -9,7 +9,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "android:sync": "npm run build && cap sync android",
     "predev": "node scripts/download-game-assets.mjs",
-    "prebuild": "node scripts/download-game-assets.mjs",
+    "prebuild": "node scripts/download-game-assets.mjs && node scripts/verify-game-assets.mjs",
     "assets:download": "node scripts/download-game-assets.mjs"
   },
   "dependencies": {
