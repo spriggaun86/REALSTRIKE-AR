@@ -287,13 +287,14 @@ export function Game() {
       const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop,radiusBottom,height,10),material);
       mesh.position.set(...pos); mesh.rotation.set(...rot); view.add(mesh); return mesh;
     };
-    const sleeve = new THREE.MeshStandardMaterial({ color: 0x303c38, roughness: 0.96 });
+    const sleeve = new THREE.MeshStandardMaterial({ color: 0xb78368, roughness: 0.96 });
     const glove = new THREE.MeshStandardMaterial({ color: 0x171e22, roughness: 0.9 });
+    const wristWrap = new THREE.MeshStandardMaterial({ color: 0x555847, roughness: 0.95 });
     const exposedSkin = new THREE.MeshStandardMaterial({ color: 0x9a7962, roughness: 0.95 });
     const addArm = (x: number, y: number, z: number, length: number, angle: number) => {
       const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, length, 4, 8), sleeve);
       forearm.position.set(x, y, z); forearm.rotation.z = angle; view.add(forearm);
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.1, 10), glove);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.1, 10), wristWrap);
       cuff.position.set(x + Math.sin(angle) * length * 0.42, y + Math.cos(angle) * length * 0.42, z);
       cuff.rotation.z = angle; view.add(cuff);
     };
@@ -313,7 +314,7 @@ export function Game() {
       thumb.position.set(0.095, -0.005, -0.005); thumb.rotation.z = -0.8; hand.add(thumb);
       return hand;
     };
-    // First-person striker forearms and fingerless tactical gloves, not floating weapon-only geometry.
+    // First-person bare forearms, olive wrist wraps and fingerless tactical gloves, matched to the supplied Striker-hands reference.
     addArm(0.27, -0.22, 0.18, 0.38, -0.48);
     addGlovedHand(0.1, -0.13, 0.015, -0.2);
     if (weapon !== "PISTOL") {
