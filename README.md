@@ -31,7 +31,7 @@ The `rebuild/real-ar-gameplay-foundation` branch adds:
 - Frame-rate-independent zombie/drone pursuit toward the player instead of stationary targets.
 - Proximity-gated enemy attacks with per-enemy cooldowns rather than random damage anywhere in the arena.
 - Imported enemy model grounding/height normalization and animation blending when walk/attack clips are present.
-- Replaces the default skeleton-looking enemy with a CC0 infected-runner character model (remote CDN, with local fallback).
+- Replaces the skeleton placeholders with locally bundled, rigged Zombie Male/Female GLBs and separate idle, walk, run and attack-gesture animation clips. Zombie meshes are CC0; animation clips ship with their MIT license.
 - Weapon aim-down-sights pose transitions, recoil, and a rigged first-person arms/hand model attached to the weapon socket.
 - A per-weapon gunsmith workbench with 3D optics, muzzle devices, extended magazines, foregrips, and corresponding capacity/recoil adjustments.
 - Native camera preview first-frame verification plus transparent Android WebView compositing.
