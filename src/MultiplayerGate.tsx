@@ -203,7 +203,8 @@ export default function MultiplayerGate() {
     else void refreshLeaderboard();
   }
 
-  const canDeploy = !!room && online >= room.max_players && (room.mode !== "duel" || online >= 2);
+  const roomOverCapacity = !!room && online > room.max_players;
+  const canDeploy = !!room && online === room.max_players && (room.mode !== "duel" || online >= 2);
   const status = <p role="status" aria-live="polite" className={notice.includes("FAILED") || notice.includes("NOT AVAILABLE") || notice.includes("MUST BE") ? "rs-status bad" : "rs-status"}>{notice}</p>;
 
   if (launched && room && !loadout) return <Armory onDeploy={setLoadout} onBack={() => void leaveRoom()} />;
@@ -216,12 +217,12 @@ export default function MultiplayerGate() {
   if (room) return <main className="rs-screen">
     <header className="rs-top"><div className="rs-logo">REAL<b>STRIKE</b></div>{status}</header>
     <div className="rs-squad">
-      <small>SQUAD CODE</small>
+      <small>{room.mode === "duel" ? "BATTLE ROYALE ROOM" : "SQUAD CODE"}</small>
       <div className="rs-code">{room.room_code}</div>
       <p>{online} / {room.max_players} CONNECTED</p>
       <div className="rs-row">
         <button className="rs-btn ghost" disabled={busy} onClick={() => void leaveRoom()}>LEAVE</button>
-        <button className="rs-btn" disabled={busy || !canDeploy} onClick={() => setLaunched(true)}>{canDeploy ? "DEPLOY" : "WAITING FOR PLAYERS"}</button>
+        <button className="rs-btn" disabled={busy || !canDeploy} onClick={() => setLaunched(true)}>{roomOverCapacity ? "ROOM FULL — LEAVE" : canDeploy ? "DEPLOY" : "WAITING FOR PLAYERS"}</button>
       </div>
     </div>
   </main>;
