@@ -5,7 +5,7 @@ const KEY = "realstrike-loadout-v2";
 function savedLoadout(): Weapon[] {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Weapon[] | null;
-    if (saved?.length === 3 && saved.every(w => w in WEAPONS)) return saved;
+    if (saved?.length === 3 && saved.every(w => ALL_WEAPONS.includes(w))) return saved;
   } catch { /* storage unavailable */ }
   return DEFAULT_LOADOUT;
 }
@@ -18,7 +18,6 @@ export default function Armory({ onDeploy, onBack }: { onDeploy: (loadout: Weapo
   );
   const [images, setImages] = useState<Partial<Record<Weapon, string>>>({});
   useEffect(() => { void renderThumbnails().then(setImages); }, [attachments]);
-  const toggle = (w: Weapon) => setPicked(list => list.includes(w) ? list.filter(x => x !== w) : list.length < 3 ? [...list, w] : list);
   function updateAttachment<K extends keyof WeaponAttachments>(slot: K, value: WeaponAttachments[K]) {
     const next = { ...attachments[customWeapon], [slot]: value };
     setAttachments(current => ({ ...current, [customWeapon]: next }));
@@ -35,7 +34,7 @@ export default function Armory({ onDeploy, onBack }: { onDeploy: (loadout: Weapo
       }}>DEPLOY</button>
     </header>
     <div className="rs-guns">
-      {ALL_WEAPONS.map(w => <button key={w} className={(picked.includes(w) ? "rs-gun on" : "rs-gun") + (customWeapon === w ? " customizing" : "")} aria-pressed={picked.includes(w)} onClick={() => { setCustomWeapon(w); toggle(w); }}>
+      {ALL_WEAPONS.map(w => <button key={w} className={(picked.includes(w) ? "rs-gun on" : "rs-gun") + (customWeapon === w ? " customizing" : "")} aria-pressed={picked.includes(w)} onClick={() => setCustomWeapon(w)}>
         {picked.includes(w) && <b>{picked.indexOf(w) + 1}</b>}
         {images[w] ? <img src={images[w]} alt="" /> : <i />}
         <strong>{WEAPONS[w].label}</strong>
