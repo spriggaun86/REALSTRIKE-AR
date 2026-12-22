@@ -52,6 +52,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const aim = useRef(new THREE.Vector2(0, 0));
   const lastShot = useRef(0);
   const localGps = useRef<{ latitude: number; longitude: number; heading: number | null } | null>(null);
+  const gpsSpeedRef = useRef<number | null>(null);
+  const gpsSpeedAt = useRef(0);
+  const stepMotionRef = useRef({ lastStepAt: 0, previousAbove: false, speed: 0, lastUiUpdateAt: 0 });
   const remotePlayers = useRef(new Map<string, THREE.Group>());
   const [aimMode, setAimMode] = useState(false);
   const [zombiesReady, setZombiesReady] = useState(false);
@@ -109,11 +112,60 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     channel.on("broadcast", { event: "pve_hit" }, message => applyRemoteHit(message.payload as { targetIndex?: number; damage?: number; playerId?: string }));
   }, [channel, playerId]);
 
+  // Use GPS speed when it is reliable; fall back to step cadence from the
+  // phone accelerometer so walking/running still responds indoors.
+  useEffect(() => {
+    const onMotion = (event: DeviceMotionEvent) => {
+      const acceleration = event.acceleration;
+      const gravity = event.accelerationIncludingGravity;
+      let magnitude: number | null = null;
+      if (acceleration && typeof acceleration.x === "number" &&
+          typeof acceleration.y === "number" && typeof acceleration.z === "number") {
+        magnitude = Math.hypot(acceleration.x, acceleration.y, acceleration.z);
+      } else if (gravity && typeof gravity.x === "number" &&
+          typeof gravity.y === "number" && typeof gravity.z === "number") {
+        magnitude = Math.abs(Math.hypot(gravity.x, gravity.y, gravity.z) - 9.81);
+      }
+      if (magnitude === null) return;
+
+      const now = performance.now();
+      const detector = stepMotionRef.current;
+      const aboveStepThreshold = magnitude > 1.15;
+      if (aboveStepThreshold && !detector.previousAbove && now - detector.lastStepAt > 260) {
+        if (detector.lastStepAt > 0) {
+          const interval = now - detector.lastStepAt;
+          if (interval >= 280 && interval <= 1300) {
+            const estimatedSpeed = THREE.MathUtils.clamp((1000 / interval) * 0.62, 0, 3.2);
+            detector.speed = detector.speed === 0 ? estimatedSpeed : detector.speed * 0.45 + estimatedSpeed * 0.55;
+          }
+        }
+        detector.lastStepAt = now;
+      }
+      detector.previousAbove = aboveStepThreshold;
+      if (now - detector.lastStepAt > 1500) detector.speed = 0;
+
+      if (now - detector.lastUiUpdateAt >= 180) {
+        const gpsIsFresh = now - gpsSpeedAt.current < 2500 &&
+          gpsSpeedRef.current !== null && gpsSpeedRef.current > 0.2;
+        const speed = gpsIsFresh ? gpsSpeedRef.current! : detector.speed;
+        setMovementSpeed(speed);
+        setMovementState(speed < 0.35 ? "STATIONARY" : speed < 2.0 ? "WALKING" : "RUNNING");
+        detector.lastUiUpdateAt = now;
+      }
+    };
+    window.addEventListener("devicemotion", onMotion, { passive: true });
+    return () => window.removeEventListener("devicemotion", onMotion);
+  }, []);
+
   useEffect(() => {
     if (!navigator.geolocation) { setMovementState("GPS UNAVAILABLE"); return; }
     const watchId = navigator.geolocation.watchPosition(
       position => {
-        const speed = typeof position.coords.speed === "number" && Number.isFinite(position.coords.speed) ? Math.max(0, position.coords.speed) : 0;
+        const gpsSpeed = typeof position.coords.speed === "number" && Number.isFinite(position.coords.speed)
+          ? Math.max(0, position.coords.speed) : null;
+        gpsSpeedRef.current = gpsSpeed;
+        gpsSpeedAt.current = performance.now();
+        const speed = gpsSpeed !== null && gpsSpeed > 0.2 ? gpsSpeed : stepMotionRef.current.speed;
         setMovementSpeed(speed);
         setMovementState(speed < 0.35 ? "STATIONARY" : speed < 2.0 ? "WALKING" : "RUNNING");
         localGps.current = { latitude: position.coords.latitude, longitude: position.coords.longitude, heading: position.coords.heading };
