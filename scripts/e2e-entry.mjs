@@ -30,6 +30,7 @@ async function run(name, { anonymousDisabled = false, takenName = false }, check
       return reply(200, { user_id: userId, username: route.request().postDataJSON().p_username, total_kills: 0 });
     }
     if (url.pathname === "/rest/v1/game_rooms" && route.request().method() === "POST") return reply(201, { ...route.request().postDataJSON(), id: userId, status: "waiting" });
+    if (url.pathname === "/rest/v1/game_rooms" && route.request().method() === "PATCH") return reply(200, { id: userId });
     // Delay the profile lookup so it lands after registration (the old bounce-back bug).
     if (url.searchParams.has("user_id")) await new Promise(r => setTimeout(r, 1000));
     return reply(200, []);
