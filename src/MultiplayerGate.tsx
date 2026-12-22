@@ -97,6 +97,7 @@ export default function MultiplayerGate() {
       return;
     }
     setBusy(true);
+    setNotice("CONNECTING TO REALSTRIKE...");
     try {
       let activeSession = session;
       if (!activeSession) {
@@ -206,7 +207,7 @@ export default function MultiplayerGate() {
         <label style={{ fontSize: 12, color: "#bdcbd2" }}>PLAYER USERNAME</label>
         <input style={field} value={usernameInput} onChange={e => setUsernameInput(e.target.value)} placeholder="e.g. ShadowRift" maxLength={16} autoCapitalize="none" autoCorrect="off" />
         <small style={{ color: "#7f929c" }}>3–16 characters · letters, numbers and underscores</small>
-        <button style={action} disabled={busy}>{busy ? "ENTERING..." : "ENTER THE FIELD"}</button>
+        <button type="submit" style={{ ...action, minHeight: 50, touchAction: "manipulation" }} disabled={busy}>{busy ? "CONNECTING..." : "ENTER THE FIELD"}</button>
       </form>
     </> : <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "12px 0 16px" }}>
@@ -235,7 +236,7 @@ export default function MultiplayerGate() {
         <b style={{ color: index < 3 ? "#e5bd62" : "#82949e" }}>#{index + 1}</b><span style={{ fontWeight: 800 }}>{player.username}</span><strong style={{ color: "#e5bd62" }}>{Number(player.total_kills).toLocaleString()} KILLS</strong>
       </div>) : <p style={{ color: "#8497a0", fontSize: 12 }}>No players ranked yet. Be the first on the board.</p>}
     </section>
-    <p style={{ color: "#e6a7a7", fontSize: 11, minHeight: 28, lineHeight: 1.5 }}>{notice}</p>
+    <p role="status" aria-live="polite" style={{ color: notice.includes("FAILED") || notice.includes("NOT AVAILABLE") || notice.includes("MUST BE") ? "#ff9a9a" : "#b9d8cf", background: "#101c22", border: "1px solid #354b54", borderRadius: 8, padding: "10px 12px", fontSize: 12, minHeight: 38, lineHeight: 1.5 }}>{notice}</p>
     <p style={{ color: "#738793", fontSize: 10, lineHeight: 1.5 }}>Player profiles, leaderboard and room membership are synced through Supabase. PvE supports solo through four-player rooms; shared enemy combat and live PvP still require implementation.</p>
   </section></main>;
 }
