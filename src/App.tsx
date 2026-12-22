@@ -9,8 +9,14 @@ import { CameraPreview } from "@capacitor-community/camera-preview";
 import { NativeAR } from "./nativeAR";
 
 type Mode = "survival" | "battle";
-type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; nextAttackAt?: number; deathStartedAt?: number; deathDirection?: number; groundY?: number; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
+type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; nextAttackAt?: number; deathStartedAt?: number; deathDuration?: number; deathDirection?: number; groundY?: number; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
 type DamageArrow = { left: number; top: number; angle: number };
+
+function markTargetDead(target: Target) {
+  target.userData.dead = true;
+  target.userData.deathStartedAt = performance.now() / 1000;
+  if (target.userData.kind === "ZOMBIE") setZombieMotion(target, "death");
+}
 
 
 export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, autoCamera = false, loadout = DEFAULT_LOADOUT }: { loadout?: Weapon[]; onExit?: () => void; autoCamera?: boolean; onKill?: (kind: string) => void; playerCount?: number; channel?: RealtimeChannel | null; playerId?: string } = {}) {
@@ -90,8 +96,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         target.userData.healthFill.position.x = -0.36 * (1 - ratio);
       }
       if (target.userData.hp <= 0) {
-        target.userData.dead = true;
-        target.userData.deathStartedAt = performance.now() / 1000;
+        markTargetDead(target);
         if (targets.current.every(enemy => enemy.userData.dead)) setWave(value => value + 1);
       }
     };
@@ -440,17 +445,24 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         avatar.position.z = THREE.MathUtils.damp(avatar.position.z, avatar.userData.targetZ ?? 6, 7, delta);
       });
       targets.current.forEach((target, index) => {
+        const mixer = target.userData.mixer as THREE.AnimationMixer | undefined;
         if (target.userData.dead) {
+          mixer?.update(delta);
           const elapsed = Math.max(0, now - (target.userData.deathStartedAt ?? now));
-          const groundY = target.userData.groundY ?? 0;
-          target.rotation.z = (target.userData.deathDirection ?? 1) * Math.min(1.35, elapsed * 2.7);
-          target.position.y = groundY - Math.min(0.52, elapsed * 0.62);
-          const collapse = Math.max(0.01, 1 - Math.max(0, elapsed - 0.28) * 0.9);
-          target.scale.setScalar(collapse);
-          if (elapsed >= 1.35) target.visible = false;
+          const deathDuration = target.userData.deathDuration;
+          if (typeof deathDuration === "number" && deathDuration > 0) {
+            if (elapsed >= deathDuration) target.visible = false;
+          } else {
+            const groundY = target.userData.groundY ?? 0;
+            target.rotation.z = (target.userData.deathDirection ?? 1) * Math.min(1.35, elapsed * 2.7);
+            target.position.y = groundY - Math.min(0.52, elapsed * 0.62);
+            const collapse = Math.max(0.01, 1 - Math.max(0, elapsed - 0.28) * 0.9);
+            target.scale.setScalar(collapse);
+            if (elapsed >= 1.35) target.visible = false;
+          }
           return;
         }
-        (target.userData.mixer as THREE.AnimationMixer | undefined)?.update(delta);
+        mixer?.update(delta);
         const motion = stepEnemyAI(target, camera.position, delta, now, index);
         if (target.userData.kind !== "DRONE") {
           setZombieMotion(target, motion.motion);
@@ -979,8 +991,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         other.userData.hp -= 80;
         if (channel && mode === "survival") void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex: targets.current.indexOf(other), damage: 80, playerId } });
         if (other.userData.hp <= 0) {
-          other.userData.dead = true;
-          other.userData.deathStartedAt = performance.now() / 1000;
+          markTargetDead(other);
           setScore(s => s + 100);
           setKills(k => k + 1);
           onKill?.(other.userData.kind);
@@ -999,8 +1010,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       (target.userData.healthFill.material as THREE.MeshBasicMaterial).color.set(ratio > 0.5 ? 0x49d17d : ratio > 0.25 ? 0xffc247 : 0xff4141);
     }
     if (target.userData.hp <= 0) {
-      target.userData.dead = true;
-      target.userData.deathStartedAt = performance.now() / 1000;
+      markTargetDead(target);
       setScore(s => s + (target.userData.kind === "DRONE" ? 150 : target.userData.kind === "RIVAL" ? 200 : 100));
       setKills(k => k + 1);
       onKill?.(target.userData.kind);
@@ -1080,8 +1090,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
             (target.userData.healthFill.material as THREE.MeshBasicMaterial).color.set(ratio > 0.5 ? 0x49d17d : ratio > 0.25 ? 0xffc247 : 0xff4141);
           }
           if (target.userData.hp <= 0) {
-            target.userData.dead = true;
-            target.userData.deathStartedAt = performance.now() / 1000;
+            markTargetDead(target);
             setScore(value => value + (target.userData.kind === "DRONE" ? 150 : target.userData.kind === "RIVAL" ? 200 : 100));
             setKills(value => value + 1);
             onKill?.(target.userData.kind);
