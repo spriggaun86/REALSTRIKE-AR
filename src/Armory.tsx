@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ALL_WEAPONS, DEFAULT_LOADOUT, WEAPONS, getWeaponAttachments, saveWeaponAttachments, renderThumbnails, type Weapon, type WeaponAttachments } from "./weapons";
+import { ALL_WEAPONS, DEFAULT_LOADOUT, WEAPONS, getWeaponAttachments, getWeaponStats, saveWeaponAttachments, renderThumbnails, type Weapon, type WeaponAttachments } from "./weapons";
 
 const KEY = "realstrike-loadout";
 function savedLoadout(): Weapon[] {
@@ -39,7 +39,7 @@ export default function Armory({ onDeploy, onBack }: { onDeploy: (loadout: Weapo
         {picked.includes(w) && <b>{picked.indexOf(w) + 1}</b>}
         {images[w] ? <img src={images[w]} alt="" /> : <i />}
         <strong>{WEAPONS[w].label}</strong>
-        <small>DMG {WEAPONS[w].damage} · MAG {WEAPONS[w].capacity}{WEAPONS[w].auto ? " · AUTO" : ""}{WEAPONS[w].blast ? " · BLAST" : ""}</small>
+        <small>DMG {getWeaponStats(w).damage} · MAG {getWeaponStats(w).capacity}{WEAPONS[w].auto ? " · AUTO" : ""}{WEAPONS[w].blast ? " · BLAST" : ""}</small>
       </button>)}
     </div>
     <section className="rs-customizer">
