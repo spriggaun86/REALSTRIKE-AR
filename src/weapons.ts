@@ -57,17 +57,18 @@ export const WEAPONS: Record<Weapon, WeaponStats> = {
 export const ALL_WEAPONS = Object.keys(WEAPONS) as Weapon[];
 export const DEFAULT_LOADOUT: Weapon[] = ["pistol", "machinegun", "sniper"];
 
-const cache = new Map<Weapon, Promise<THREE.Group>>();
+const cache = new Map<Weapon, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>();
 
 /** A centred copy of the gun with its muzzle pointing away from the camera (-Z). */
 export async function loadGun(weapon: Weapon, length: number): Promise<THREE.Group> {
   let source = cache.get(weapon);
   if (!source) {
-    source = new GLTFLoader().loadAsync(`./models/guns/${weapon}.glb`).then(gltf => gltf.scene);
+    source = new GLTFLoader().loadAsync(`./models/guns/${weapon}.glb`).then(gltf => ({ scene: gltf.scene, animations: gltf.animations }));
     source.catch(() => cache.delete(weapon));
     cache.set(weapon, source);
   }
-  const model = (await source).clone(true);
+  const asset = await source;
+  const model = asset.scene.clone(true);
   finishGun(model);
   model.rotation.y = Math.PI;
   const bounds = new THREE.Box3().setFromObject(model);
@@ -77,6 +78,8 @@ export async function loadGun(weapon: Weapon, length: number): Promise<THREE.Gro
   model.position.sub(bounds.getCenter(new THREE.Vector3()).multiplyScalar(scale));
   const holder = new THREE.Group();
   holder.name = "held-gun";
+  holder.userData.animationMixer = new THREE.AnimationMixer(model);
+  holder.userData.animationClips = asset.animations;
   holder.add(model);
   const fittedSize = size.multiplyScalar(scale);
   const fitted = getWeaponAttachments(weapon);
@@ -126,6 +129,33 @@ export async function loadGun(weapon: Weapon, length: number): Promise<THREE.Gro
     addBox(Math.max(fittedSize.x * 0.28, 0.025), fittedSize.y * 0.1, fittedSize.z * 0.15, 0, -fittedSize.y * 0.59, -fittedSize.z * 0.12, dark);
   }
   return holder;
+}
+
+/** Advance the authored slide, magazine, charging-handle and bolt clips. */
+export function updateGunAnimations(view: THREE.Group | null, delta: number) {
+  const gun = view?.getObjectByName("held-gun");
+  const mixer = gun?.userData.animationMixer as THREE.AnimationMixer | undefined;
+  mixer?.update(delta);
+}
+
+/** Play one or more authored weapon-part clips by their GLB animation names. */
+export function playGunAnimation(view: THREE.Group | null, names: string[]) {
+  const gun = view?.getObjectByName("held-gun");
+  const mixer = gun?.userData.animationMixer as THREE.AnimationMixer | undefined;
+  const clips = gun?.userData.animationClips as THREE.AnimationClip[] | undefined;
+  if (!mixer || !clips?.length) return;
+  const actions = names
+    .map(name => clips.find(clip => clip.name.toLowerCase() === name.toLowerCase()))
+    .filter((clip): clip is THREE.AnimationClip => Boolean(clip));
+  if (!actions.length) return;
+  mixer.stopAllAction();
+  actions.forEach(clip => {
+    const action = mixer.clipAction(clip);
+    action.reset();
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.play();
+  });
 }
 
 /** Side-view pictures of every gun for the armory screen. */
