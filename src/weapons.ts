@@ -48,13 +48,13 @@ export const WEAPONS: Record<Weapon, WeaponStats> = {
   uzilong: { label: "STINGER SMG", damage: 17, headshot: 34, capacity: 40, cooldown: 100, reload: 1500, auto: true },
   shotgun: { label: "BRUTE PUMP", damage: 80, headshot: 120, capacity: 6, cooldown: 800, reload: 1800 },
   shotgunshort: { label: "BREACHER", damage: 60, headshot: 100, capacity: 8, cooldown: 500, reload: 1600 },
-  machinegun: { label: "WARDEN LMG", damage: 22, headshot: 44, capacity: 60, cooldown: 120, reload: 2400, auto: true },
+  machinegun: { label: "WARDEN ASSAULT RIFLE", damage: 28, headshot: 56, capacity: 30, cooldown: 105, reload: 1850, auto: true },
   sniper: { label: "LONGBOW SNIPER", damage: 80, headshot: 160, capacity: 5, cooldown: 900, reload: 1800, scope: true },
   snipersand: { label: "DUNE SNIPER", damage: 100, headshot: 200, capacity: 3, cooldown: 1200, reload: 2100, scope: true },
   rocketlauncher: { label: "HAMMER ROCKET", damage: 150, headshot: 150, capacity: 1, cooldown: 1000, reload: 2500, blast: 2.6 }
 };
 export const ALL_WEAPONS = Object.keys(WEAPONS) as Weapon[];
-export const DEFAULT_LOADOUT: Weapon[] = ["pistol", "uzi", "shotgun"];
+export const DEFAULT_LOADOUT: Weapon[] = ["pistol", "machinegun", "sniper"];
 
 const cache = new Map<Weapon, Promise<THREE.Group>>();
 
