@@ -460,6 +460,52 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     };
   }, [spawnTargets, playerCount]);
 
+  // Native ARCore supplies the real camera pose and projection. Three.js uses
+  // those exact matrices so enemies stay anchored in the tracked room.
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== "android") return;
+    let disposed = false;
+    void NativeAR.addListener("cameraFrame", frame => {
+      const camera = cameraRef.current;
+      if (!camera || frame.viewMatrix.length !== 16 || frame.projectionMatrix.length !== 16) return;
+      camera.matrixAutoUpdate = false;
+      camera.matrixWorldInverse.fromArray(frame.viewMatrix);
+      camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
+      camera.matrix.copy(camera.matrixWorld);
+      camera.position.setFromMatrixPosition(camera.matrixWorld);
+      camera.quaternion.setFromRotationMatrix(camera.matrixWorld);
+      camera.scale.setFromMatrixScale(camera.matrixWorld);
+      camera.userData.arProjection = new THREE.Matrix4().fromArray(frame.projectionMatrix);
+      camera.projectionMatrix.copy(camera.userData.arProjection);
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      camera.matrixWorldNeedsUpdate = false;
+
+      if (frame.groundPosition) {
+        arGroundPosition.current = new THREE.Vector3(...frame.groundPosition);
+        if (!arGroundLocked.current && sceneRef.current) {
+          spawnTargetsRef.current?.(sceneRef.current, targetCountRef.current);
+          arGroundLocked.current = true;
+          arSpawned.current = true;
+        }
+      } else if (!arSpawned.current && sceneRef.current) {
+        arGroundPosition.current = new THREE.Vector3(camera.position.x, camera.position.y - 1.45, camera.position.z);
+        spawnTargetsRef.current?.(sceneRef.current, targetCountRef.current);
+        arSpawned.current = true;
+      }
+    }).then(handle => {
+      if (disposed) void handle.remove();
+      else nativeFrameListener.current = handle;
+    }).catch(error => {
+      console.error("[realstrike] native AR frame listener failed", error);
+      setMessage("AR TRACKING BRIDGE FAILED");
+    });
+    return () => {
+      disposed = true;
+      void nativeFrameListener.current?.remove();
+      nativeFrameListener.current = null;
+    };
+  }, []);
+
   useEffect(() => {
     if (!channel || !playerId) return;
     const updateRemote = (payload: { playerId?: string; latitude?: number; longitude?: number; heading?: number | null }) => {
