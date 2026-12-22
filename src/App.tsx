@@ -782,8 +782,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   }, [channel, playerId]);
 
   useEffect(() => {
+    // Lock the wave roster when a wave starts. Rebuilding the whole enemy set
+    // on every presence change silently healed every enemy mid-wave.
     if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, enemyLimit) : 0);
-  }, [mode, wave, spawnTargets, playerCount, zombiesReady, enemyLimit]);
+  }, [mode, wave, spawnTargets, zombiesReady, enemyLimit]);
 
   useEffect(() => {
     if (reloadTimer.current !== null) {
