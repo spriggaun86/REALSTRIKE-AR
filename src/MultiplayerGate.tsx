@@ -5,6 +5,17 @@ import { Game } from "./App";
 
 type Room = { id: string; room_code: string; mode: "survival" | "battle_royale" | "duel"; status: string; host_user_id: string; max_players: number };
 type Leader = { username: string; total_kills: number };
+type AuthFailure = { message?: string; code?: string; status?: number; details?: string; hint?: string };
+
+/** Logs to the WebView console (visible in adb logcat) and returns text for the screen. */
+function reportFailure(step: string, failure: unknown): string {
+  const e = (failure ?? {}) as AuthFailure;
+  console.error(`[realstrike:entry] ${step} failed`, JSON.stringify({ message: e.message ?? String(failure), code: e.code, status: e.status, details: e.details, hint: e.hint, online: navigator.onLine }));
+  if (e.code === "anonymous_provider_disabled") return "ENTRY FAILED: GUEST SIGN-IN IS TURNED OFF ON THE SERVER [anonymous_provider_disabled]";
+  if (e.code === "23505") return "USERNAME NOT AVAILABLE: THAT NAME IS TAKEN. TRY ANOTHER.";
+  return `${step.toUpperCase()} FAILED${e.code ? " [" + e.code + "]" : ""}: ${e.message ?? String(failure)}`;
+}
+
 const shell: CSSProperties = { minHeight: "100dvh", background: "#080d12", color: "#eef4f6", display: "grid", placeItems: "center", padding: 18, fontFamily: "Arial, sans-serif" };
 const panel: CSSProperties = { width: "min(100%, 480px)", background: "linear-gradient(145deg,#17232c,#0c131a)", border: "1px solid #30414d", borderRadius: 18, padding: 22, boxSizing: "border-box", boxShadow: "0 18px 60px #0009" };
 const field: CSSProperties = { width: "100%", boxSizing: "border-box", padding: "14px 13px", borderRadius: 9, border: "1px solid #41525e", background: "#080e14", color: "white", fontSize: 16, marginTop: 8 };
@@ -24,6 +35,7 @@ export default function MultiplayerGate() {
   const [leaderboard, setLeaderboard] = useState<Leader[]>([]);
   const [code, setCode] = useState("");
   const channel = useRef<RealtimeChannel | null>(null);
+  const registering = useRef(false);
   const [gameChannel, setGameChannel] = useState<RealtimeChannel | null>(null);
 
   const refreshLeaderboard = useCallback(async () => {
@@ -51,13 +63,15 @@ export default function MultiplayerGate() {
     void supabase.from("player_profiles").select("username").eq("user_id", session.user.id).maybeSingle()
       .then(({ data, error }) => {
         if (!active) return;
-        if (error) setNotice("PROFILE LOAD FAILED: " + error.message);
+        // Sign-in during ENTER THE FIELD starts this lookup before the profile exists.
+        // Its empty result must not overwrite the name that registration is saving.
+        if (registering.current) return;
+        if (error) { setNotice(reportFailure("profile load", error)); return; }
         if (data?.username) {
           setUsername(data.username);
           setUsernameInput(data.username);
         } else {
-          setUsername("");
-          setNotice("CHOOSE A USERNAME TO CONTINUE");
+          setNotice(shown => shown.startsWith("WELCOME") ? shown : "CHOOSE A USERNAME TO CONTINUE");
         }
       });
     return () => { active = false; };
@@ -91,35 +105,39 @@ export default function MultiplayerGate() {
 
   async function enterWithUsername(event: FormEvent) {
     event.preventDefault();
-    const clean = usernameInput.trim();
+    const clean = usernameInput.trim().replace(/\s+/g, "_");
     if (!/^[A-Za-z0-9_]{3,16}$/.test(clean)) {
       setNotice("USERNAME MUST BE 3–16 CHARACTERS: LETTERS, NUMBERS OR _");
       return;
     }
     setBusy(true);
+    registering.current = true;
     setNotice("CONNECTING TO REALSTRIKE...");
+    let step = "session check";
     try {
-      let activeSession = session;
+      const current = await supabase.auth.getSession();
+      if (current.error) reportFailure(step, current.error);
+      let activeSession = current.data.session;
       if (!activeSession) {
+        step = "guest sign-in";
         const { data, error } = await supabase.auth.signInAnonymously({ options: { data: { username: clean } } });
-        if (error) {
-          setNotice("QUICK ENTRY FAILED: " + error.message + ". Enable anonymous sign-ins in Supabase Auth settings.");
-          return;
-        }
+        if (error) { setNotice(reportFailure(step, error)); return; }
         activeSession = data.session;
-        setSession(activeSession);
       }
-      if (!activeSession) { setNotice("NO SESSION WAS CREATED. PLEASE TRY AGAIN."); return; }
+      if (!activeSession) { setNotice(reportFailure(step, { message: "No session was created. Please try again." })); return; }
+      setSession(activeSession);
+      step = "player registration";
       const { data, error } = await supabase.rpc("register_player", { p_username: clean });
-      if (error) { setNotice("USERNAME NOT AVAILABLE: " + error.message); return; }
+      if (error) { setNotice(reportFailure(step, error)); return; }
       const registered = Array.isArray(data) ? data[0] : data;
       setUsername(registered?.username ?? clean);
       setUsernameInput(registered?.username ?? clean);
       setNotice("WELCOME, " + clean.toUpperCase() + " — YOU'RE IN");
-      await refreshLeaderboard();
+      console.info("[realstrike:entry] registered");
+      void refreshLeaderboard();
     } catch (error) {
-      setNotice("ENTRY FAILED: " + String(error));
-    } finally { setBusy(false); }
+      setNotice(reportFailure(step, error));
+    } finally { registering.current = false; setBusy(false); }
   }
 
   async function createRoom() {
@@ -201,6 +219,7 @@ export default function MultiplayerGate() {
   return <main style={shell}><section style={panel}>
     <div style={{ color: "#e34a52", fontWeight: 900, letterSpacing: 3 }}>REALSTRIKE AR</div>
     <h1 style={{ fontSize: 30, margin: "8px 0" }}>FIELD OPERATIONS</h1>
+    <p role="status" aria-live="polite" style={{ color: notice.includes("FAILED") || notice.includes("NOT AVAILABLE") || notice.includes("MUST BE") ? "#ff9a9a" : "#b9d8cf", background: "#101c22", border: "1px solid #354b54", borderRadius: 8, padding: "10px 12px", fontSize: 12, minHeight: 38, lineHeight: 1.5 }}>{notice}</p>
     {!username ? <>
       <p style={{ color: "#9eafb9", lineHeight: 1.5, fontSize: 13 }}>Choose a callsign. No email, password or verification code.</p>
       <form onSubmit={enterWithUsername}>
@@ -236,7 +255,6 @@ export default function MultiplayerGate() {
         <b style={{ color: index < 3 ? "#e5bd62" : "#82949e" }}>#{index + 1}</b><span style={{ fontWeight: 800 }}>{player.username}</span><strong style={{ color: "#e5bd62" }}>{Number(player.total_kills).toLocaleString()} KILLS</strong>
       </div>) : <p style={{ color: "#8497a0", fontSize: 12 }}>No players ranked yet. Be the first on the board.</p>}
     </section>
-    <p role="status" aria-live="polite" style={{ color: notice.includes("FAILED") || notice.includes("NOT AVAILABLE") || notice.includes("MUST BE") ? "#ff9a9a" : "#b9d8cf", background: "#101c22", border: "1px solid #354b54", borderRadius: 8, padding: "10px 12px", fontSize: 12, minHeight: 38, lineHeight: 1.5 }}>{notice}</p>
     <p style={{ color: "#738793", fontSize: 10, lineHeight: 1.5 }}>Player profiles, leaderboard and room membership are synced through Supabase. PvE supports solo through four-player rooms; shared enemy combat and live PvP still require implementation.</p>
   </section></main>;
 }
