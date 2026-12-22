@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import * as THREE from "three";
 import { addDrone, addZombie, loadDrone, loadZombies, setZombieMotion } from "./zombies";
 import { stepEnemyAI } from "./enemyAI";
-import { DEFAULT_LOADOUT, WEAPONS, loadGun, type Weapon } from "./weapons";
+import { DEFAULT_LOADOUT, getWeaponStats, loadGun, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { CameraPreview } from "@capacitor-community/camera-preview";
@@ -57,7 +57,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const [incomingFlash, setIncomingFlash] = useState(false);
   const [hitNumber, setHitNumber] = useState<{left:number;top:number;damage:number;headshot:boolean;key:number}|null>(null);
   const [score, setScore] = useState(0);
-  const [ammo, setAmmo] = useState(WEAPONS[loadout[0]].capacity);
+  const [ammo, setAmmo] = useState(getWeaponStats(loadout[0]).capacity);
   const [message, setMessage] = useState("RANGE HOT — TAP A TARGET, THEN FIRE");
   const [aimPoint, setAimPoint] = useState({ x: 50, y: 50 });
   const [wave, setWave] = useState(1);
@@ -337,7 +337,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const delta = Math.min((timestamp - (lastRender || timestamp - 16.67)) / 1000, 0.05);
       lastRender = timestamp;
       const now = timestamp * 0.001;
-      const desiredFov = aimModeRef.current ? (WEAPONS[weaponRef.current].scope ? 16 : 38) : 65;
+      const desiredFov = aimModeRef.current ? (getWeaponStats(weaponRef.current).scope ? 16 : 38) : 65;
       weaponRecoil.current = Math.max(0, weaponRecoil.current - delta * 0.95);
       const heldWeapon = weaponView.current;
       if (heldWeapon && !reloadingRef.current) {
@@ -455,7 +455,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       window.clearTimeout(reloadTimer.current);
       reloadTimer.current = null;
     }
-    setAmmo(magazines.current[weapon] ?? WEAPONS[weapon].capacity);
+    setAmmo(magazines.current[weapon] ?? getWeaponStats(weapon).capacity);
     setReloading(false);
   }, [weapon]);
 
@@ -473,7 +473,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     view.rotation.set(0.02, 0.1, 0);
     camera.add(view);
     weaponView.current = view;
-    const long = WEAPONS[weapon].capacity <= 8 || weapon === "machinegun";
+    const long = getWeaponStats(weapon).capacity <= 8 || weapon === "machinegun";
     void loadGun(weapon, weapon.startsWith("pistol") ? 0.3 : long ? 0.66 : 0.48)
       .then(gun => { view.add(gun); })
       .catch(error => { console.error("[realstrike] gun model failed", error); setMessage("WEAPON MODEL FAILED TO LOAD"); });
@@ -490,7 +490,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     let start = 0;
     const basePosition = new THREE.Vector3(0.34, -0.27, -1.05);
     const baseRotation = new THREE.Euler(0.02, 0.1, 0);
-    const duration = WEAPONS[weapon].reload;
+    const duration = getWeaponStats(weapon).reload;
     const animateReload = (time: number) => {
       if (!start) start = time;
       const progress = Math.min(1, (time - start) / duration);
@@ -664,10 +664,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
 
   const fire = useCallback(() => {
     const now = performance.now();
-    const stats = WEAPONS[weapon];
+    const stats = getWeaponStats(weapon);
     if (reloading || now - lastShot.current < stats.cooldown) return;
     lastShot.current = now;
-    weaponRecoil.current = Math.min(0.17, weaponRecoil.current + (stats.scope ? 0.13 : stats.capacity <= 8 ? 0.095 : 0.065));
+    weaponRecoil.current = Math.min(0.17, weaponRecoil.current + (stats.recoilScale ?? 1) * (stats.scope ? 0.13 : stats.capacity <= 8 ? 0.095 : 0.065));
     if (ammo <= 0) { setMessage(reserveAmmo > 0 ? "MAGAZINE EMPTY — RELOAD" : "NO AMMUNITION — FIND AN AMMO CACHE"); return; }
     setAmmo(a => Math.max(0, a - 1));
     shotSound(weapon);
@@ -754,7 +754,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const pullTrigger = () => {
     releaseTrigger();
     fireRef.current();
-    if (WEAPONS[weapon].auto) trigger.current = window.setInterval(() => fireRef.current(), WEAPONS[weapon].cooldown + 5);
+    if (getWeaponStats(weapon).auto) trigger.current = window.setInterval(() => fireRef.current(), getWeaponStats(weapon).cooldown + 5);
   };
   useEffect(() => releaseTrigger, [weapon]);
 
@@ -822,18 +822,18 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   }
 
   function reload() {
-    if (reloading || ammo >= WEAPONS[weapon].capacity || reserveAmmo <= 0 || hp <= 0) return;
+    if (reloading || ammo >= getWeaponStats(weapon).capacity || reserveAmmo <= 0 || hp <= 0) return;
     setReloading(true);
     setMessage("RELOADING — COVER YOURSELF");
     if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
     reloadTimer.current = window.setTimeout(() => {
-      const needed = WEAPONS[weapon].capacity - ammo;
+      const needed = getWeaponStats(weapon).capacity - ammo;
       const loaded = Math.min(needed, reserveAmmo);
-      setAmmo(current => Math.min(WEAPONS[weapon].capacity, current + loaded));
+      setAmmo(current => Math.min(getWeaponStats(weapon).capacity, current + loaded));
       setReserveAmmo(current => Math.max(0, current - loaded));
       setReloading(false);
       setMessage("MAGAZINE READY — " + loaded + " ROUNDS LOADED");
-    }, WEAPONS[weapon].reload);
+    }, getWeaponStats(weapon).reload);
   }
 
   function changeMode(next: Mode) {
@@ -845,8 +845,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     setDamageArrow(null);
     setGrenades(2);
     magazines.current = {};
-    setAmmo(WEAPONS[weapon].capacity);
-    setReserveAmmo(WEAPONS[weapon].capacity * 4);
+    setAmmo(getWeaponStats(weapon).capacity);
+    setReserveAmmo(getWeaponStats(weapon).capacity * 4);
     setReloading(false);
     if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
     setGrenadeThrowing(false);
@@ -888,7 +888,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         <div className="health"><small>PLAYER HEALTH</small><strong>{hp} HP</strong><div className="bar"><span style={{ width: hp + "%" }} /></div></div>
         <div className="score"><small>{mode === "survival" ? "WAVE " + wave : "RIVALS ELIMINATED"}</small><strong>{mode === "survival" ? String(wave).padStart(2, "0") : kills.toString().padStart(2, "0")}</strong>{mode === "battle" && <small className="points">ALIVE {targets.current.filter(t => !t.userData.dead).length + (hp > 0 ? 1 : 0)}</small>}<small className="points">SCORE {score.toString().padStart(5, "0")}</small></div>
       </div>
-      {aimMode && WEAPONS[weapon].scope && <div className="sniper-scope" aria-label="Sniper scope, approximately four-times virtual magnification"><div className="scope-reticle"><i /><b /><em /></div><span className="scope-magnification">4× OPTIC</span><span className="scope-range">RANGE VIEW</span></div>}
+      {aimMode && getWeaponStats(weapon).scope && <div className="sniper-scope" aria-label="Sniper scope, approximately four-times virtual magnification"><div className="scope-reticle"><i /><b /><em /></div><span className="scope-magnification">4× OPTIC</span><span className="scope-range">RANGE VIEW</span></div>}
       <div className="crosshair" style={{ left: aimPoint.x + "%", top: aimPoint.y + "%" }}><span /><span /></div>
       {incomingFlash && <div className="incoming-damage-flash" aria-label="You have been hit" />}
       {hitNumber && <div key={hitNumber.key} className={hitNumber.headshot ? "damage-number headshot" : "damage-number"} style={{left: hitNumber.left + "%", top: hitNumber.top + "%"}}><strong>{hitNumber.damage}</strong><small>{hitNumber.headshot ? "HEADSHOT" : "DAMAGE"}</small></div>}
@@ -905,7 +905,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         <button className={mode === "battle" ? "active" : ""} onClick={() => changeMode("battle")}>BATTLE ROYALE</button>
       </div>
       <div className="weapon-row match-weapon-row">{loadout.map((w, i) => <button key={w} onClick={() => selectWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {WEAPONS[w].label}<small>{WEAPONS[w].damage} BODY / {WEAPONS[w].headshot} HEAD</small></button>)}</div>
-      <div className={reloading ? "ammo-row match-ammo-row is-reloading" : "ammo-row match-ammo-row"}><span>{WEAPONS[weapon].label}</span><strong>{ammo} / {WEAPONS[weapon].capacity}</strong><small className="reserve-count">+{reserveAmmo}</small><button className="reload" onClick={reload} disabled={reloading || ammo >= WEAPONS[weapon].capacity || reserveAmmo <= 0}>{reloading ? "RELOADING..." : "RELOAD"}</button></div>
+      <div className={reloading ? "ammo-row match-ammo-row is-reloading" : "ammo-row match-ammo-row"}><span>{getWeaponStats(weapon).label}</span><strong>{ammo} / {getWeaponStats(weapon).capacity}</strong><small className="reserve-count">+{reserveAmmo}</small><button className="reload" onClick={reload} disabled={reloading || ammo >= getWeaponStats(weapon).capacity || reserveAmmo <= 0}>{reloading ? "RELOADING..." : "RELOAD"}</button></div>
       <div className="action-row match-action-row"><button className="secondary" onClick={toggleCamera}>{cameraOn ? "TURN CAMERA OFF" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
       {hp <= 0 && <button className="restart" onClick={() => changeMode(mode)}>RESTART {mode === "survival" ? "SURVIVAL" : "BATTLE ROYALE"}</button>}
       <p className="notice">Ammo caches spawn around the range. Tap a glowing supply case to collect 18 reserve rounds. Reloading takes time and only transfers rounds from reserve ammunition. PvE waves scale enemy count with the selected squad size (1–4) and wave number. Zombies and drones both award leaderboard kills. Shared enemy health, positions and combat still need their realtime multiplayer layer.</p>
