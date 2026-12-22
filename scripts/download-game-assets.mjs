@@ -7,7 +7,7 @@ const assets = [
   // Higher-detail, CC0 first-person weapon models. All are +Y up and muzzle +Z.
   ["public/models/guns/pistol.glb", "https://cdn.3dassets.dev/assets/33296/v1/model.glb", 600000],
   ["public/models/guns/machinegun.glb", "https://cdn.3dassets.dev/assets/33318/v1/model.glb", 1000000],
-  ["public/models/guns/sniper.glb", "https://cdn.3dassets.dev/assets/33335/v1/model.glb"]
+  ["public/models/guns/sniper.glb", "https://cdn.3dassets.dev/assets/33335/v1/model.glb", 1500000]
 ];
 
 async function isValid(path, minimumSize) {
