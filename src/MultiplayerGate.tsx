@@ -52,8 +52,8 @@ export default function MultiplayerGate() {
       })
       .subscribe(async (status, err) => {
         if (status === "SUBSCRIBED") {
-          const { error } = await current.track({ user_id: session.user.id, joined_at: new Date().toISOString() });
-          if (error) setNotice("LOBBY PRESENCE FAILED: " + error.message);
+          const trackStatus = await current.track({ user_id: session.user.id, joined_at: new Date().toISOString() });
+          if (trackStatus !== "ok") setNotice("LOBBY PRESENCE FAILED: " + trackStatus);
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
           setNotice("LOBBY CONNECTION " + status + (err?.message ? ": " + err.message : ""));
         }
