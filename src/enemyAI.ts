@@ -22,10 +22,10 @@ export function stepEnemyAI(
   const isDrone = enemy.userData.kind === "DRONE";
   const stopDistance = isDrone ? 2.35 : 1.62;
   const moving = distance > stopDistance;
-  const attacking = !isDrone && distance <= stopDistance;
+  const motion: EnemyStep["motion"] = !moving ? "attack" : distance > 4.8 ? "run" : "walk";
 
   if (moving && distance > 0.001) {
-    const speed = isDrone ? 1.12 : 0.82;
+    const speed = isDrone ? 1.55 : motion === "run" ? 2.05 : 1.35;
     const travel = Math.min(distance - stopDistance, speed * deltaSeconds);
     enemy.position.x += (dx / distance) * travel;
     enemy.position.z += (dz / distance) * travel;
@@ -33,7 +33,7 @@ export function stepEnemyAI(
 
   // The imported character models face local -Z; turn that forward axis at the player.
   enemy.rotation.y = Math.atan2(dx, dz) + Math.PI;
-  enemy.rotation.x = THREE.MathUtils.damp(enemy.rotation.x, attacking ? 0.16 : 0, 8, deltaSeconds);
+  enemy.rotation.x = THREE.MathUtils.damp(enemy.rotation.x, !moving && !isDrone ? 0.16 : 0, 8, deltaSeconds);
 
   const groundY = typeof enemy.userData.groundY === "number" ? enemy.userData.groundY : 0;
   if (isDrone) {
