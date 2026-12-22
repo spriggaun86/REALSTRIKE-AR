@@ -52,7 +52,14 @@ async function inspect(file, requiredAnimations = [], minimumBytes = 1024, quali
 await inspect("public/models/zombies/zombie-male.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
 await inspect("public/models/zombies/zombie-female.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
 await inspect("public/models/drone.glb", [/^idle$/i, /^attack$/i, /^hit$/i]);
-await inspect("public/models/arms/arms.glb");
+const armsAsset = "public/models/arms/arms.glb";
+await inspect(armsAsset);
+const armsGltf = readGlb(await readFile(armsAsset), armsAsset);
+const armNodeNames = new Set((armsGltf.nodes ?? []).map(node => node.name));
+for (const required of ["bicep.r", "bicep.l", "wrist.r", "wrist.l", "socket.r", "socket.l"]) {
+  if (!armNodeNames.has(required)) throw new Error(`First-person arm rig is missing required hand/bone node: ${required}`);
+}
+console.log("[assets] OK first-person arm rig contains both wrist and weapon-grip sockets.");
 await inspect("public/models/guns/pistol.glb", [/slide-open/i, /magazine-open/i], 600000, { minimumTriangles: 25000, minimumMaterials: 5, minimumMeshes: 5 });
 await inspect("public/models/guns/machinegun.glb", [/magazine-open/i, /charge-open/i], 1000000, { minimumTriangles: 35000, minimumMaterials: 6, minimumMeshes: 8 });
 await inspect("public/models/guns/sniper.glb", [/bolt-open/i, /magazine-open/i, /bipod-open/i], 1500000, { minimumTriangles: 65000, minimumMaterials: 6, minimumMeshes: 10 });
