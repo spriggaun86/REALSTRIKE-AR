@@ -54,7 +54,7 @@ export function stepEnemyAI(
 
   const groundY = typeof enemy.userData.groundY === "number" ? enemy.userData.groundY : 0;
   if (isDrone) {
-    enemy.position.y = groundY + 0.9 + Math.sin(elapsedSeconds * 2.5 + index) * 0.12;
+    enemy.position.y = groundY + 0.08 + Math.sin(elapsedSeconds * 2.5 + index) * 0.09;
   } else {
     const gait = motion === "run" ? 12 : moving ? 8.5 : 3.2;
     const bob = moving ? 0.045 : 0.012;
