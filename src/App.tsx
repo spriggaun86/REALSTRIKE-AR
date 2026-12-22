@@ -28,8 +28,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const ammoPickups = useRef<THREE.Group[]>([]);
   const [reserveAmmo, setReserveAmmo] = useState(120);
   const reloadingRef = useRef(false);
-  const [reloading, setReloading] = useState(false);
   reloadingRef.current = reloading;
+  const [reloading, setReloading] = useState(false);
   const reloadTimer = useRef<number | null>(null);
   const weaponView = useRef<THREE.Group | null>(null);
   const weaponRecoil = useRef(0);
