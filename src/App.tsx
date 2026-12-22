@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
-import { addDrone, addZombie, loadDrone, loadZombies } from "./zombies";
+import { addDrone, addZombie, loadDrone, loadZombies, setZombieMotion } from "./zombies";
+import { stepEnemyAI } from "./enemyAI";
 import { DEFAULT_LOADOUT, WEAPONS, loadGun, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { CameraPreview } from "@capacitor-community/camera-preview";
 
 type Mode = "survival" | "battle";
-type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
+type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; nextAttackAt?: number; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
 type DamageArrow = { left: number; top: number; angle: number };
 
 
@@ -133,7 +134,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const rival = mode === "battle";
       const kind = rival ? "RIVAL" : drone ? "DRONE" : "ZOMBIE";
       const maxHp = drone ? 120 : rival ? 110 : 100;
-      g.userData = { hp: maxHp, maxHp, dead: false, kind };
+      g.userData = { hp: maxHp, maxHp, dead: false, kind, nextAttackAt: 0 };
 
       if (drone && addDrone(g)) {
         // modelled drone added
@@ -347,14 +348,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       targets.current.forEach((target, index) => {
         if (target.userData.dead) return;
         (target.userData.mixer as THREE.AnimationMixer | undefined)?.update(delta);
-        if (target.userData.kind === "DRONE") {
-          target.position.y = 0.08 + Math.sin(now * 2.2 + index) * 0.09;
-          target.rotation.y += 0.36 * delta;
-        } else {
-          target.rotation.y = Math.sin(now * 0.55 + index * 1.7) * 0.08;
+        const motion = stepEnemyAI(target, camera.position, delta, now, index);
+        if (target.userData.kind !== "DRONE") {
+          setZombieMotion(target, motion.moving ? "walk" : "attack");
           const limbs = target.userData.limbs as THREE.Group[] | undefined;
           limbs?.forEach((limb, limbIndex) => {
-            limb.rotation.x = Math.sin(now * 2.4 + index + limbIndex * Math.PI) * (limbIndex < 2 ? 0.1 : 0.07);
+            const phase = now * (motion.moving ? 8.5 : 3.2) + index + limbIndex * Math.PI;
+            const amplitude = motion.moving ? (limbIndex < 2 ? 0.52 : 0.72) : (limbIndex < 2 ? 0.34 : 0.08);
+            limb.rotation.x = Math.sin(phase) * amplitude;
           });
         }
       });
@@ -515,12 +516,26 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const playerHitCooldown = useRef(0);
   useEffect(() => {
     const attackTimer = window.setInterval(() => {
       const camera = cameraRef.current;
-      const active = targets.current.filter(t => !t.userData.dead);
-      if (!camera || !active.length || hp <= 0) return;
-      const attacker = active[Math.floor(Math.random() * active.length)];
+      if (!camera || hp <= 0) return;
+      const now = performance.now() / 1000;
+      if (now < playerHitCooldown.current) return;
+      const attackers = targets.current
+        .filter(target => {
+          if (target.userData.dead) return false;
+          const distance = Math.hypot(camera.position.x - target.position.x, camera.position.z - target.position.z);
+          const range = target.userData.kind === "DRONE" ? 2.65 : 1.9;
+          return distance <= range && (target.userData.nextAttackAt ?? 0) <= now;
+        })
+        .sort((a, b) => a.position.distanceTo(camera.position) - b.position.distanceTo(camera.position));
+      const attacker = attackers[0];
+      if (!attacker) return;
+
+      attacker.userData.nextAttackAt = now + (attacker.userData.kind === "DRONE" ? 1.2 : 1.45);
+      playerHitCooldown.current = now + 0.82;
       const worldPos = attacker.position.clone();
       worldPos.y += attacker.userData.kind === "DRONE" ? 1.2 : 1.4;
       const projected = worldPos.project(camera);
@@ -537,8 +552,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       setIncomingFlash(true);
       if (incomingFlashTimer.current !== null) window.clearTimeout(incomingFlashTimer.current);
       incomingFlashTimer.current = window.setTimeout(() => setIncomingFlash(false), 430);
-      setMessage(hp <= damage ? "YOU ARE DOWN — MATCH OVER" : attacker.userData.kind === "RIVAL" ? "RIVAL ATTACK — DIRECTION MARKED" : "INCOMING HIT — DIRECTION MARKED");
-    }, mode === "survival" ? 4200 : 3600);
+      setMessage(hp <= damage ? "YOU ARE DOWN — MATCH OVER" : attacker.userData.kind === "RIVAL" ? "RIVAL STRIKE — DIRECTION MARKED" : "ENEMY ATTACK — DIRECTION MARKED");
+    }, 120);
     return () => window.clearInterval(attackTimer);
   }, [mode, hp, wave]);
 
