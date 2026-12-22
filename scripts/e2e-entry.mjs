@@ -60,6 +60,8 @@ try {
   });
   await run("solo goes straight into a match and can leave", {}, async page => {
     await page.getByRole("button", { name: /SOLO/ }).click();
+    // Room creation and the active-room confirmation are asynchronous.
+    await page.locator(".rs-guns").waitFor({ state: "visible", timeout: 15000 });
     assert.equal(await page.locator(".rs-gun.on").count(), 3);
     assert.deepEqual(
       await page.locator(".rs-gun.on strong").allTextContents(),
