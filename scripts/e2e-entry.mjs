@@ -100,9 +100,10 @@ try {
     await page.locator(".grenade-projectile").waitFor({ state: "hidden" });
 
     await page.getByRole("button", { name: /WARDEN ASSAULT RIFLE/ }).click();
-    // Wait for the weapon-change effect to update the HUD before firing.
-    await page.locator(".match-ammo-row > span").filter({ hasText: "WARDEN ASSAULT RIFLE" }).waitFor();
-    assert.match(await ammo.textContent(), /\d+ \/ \d+/);
+    // The ammo label can be compressed by the landscape HUD flex layout.
+    // Verify the selected weapon slot and its magazine value instead.
+    await page.locator(".match-controls .weapon.selected").filter({ hasText: "WARDEN ASSAULT RIFLE" }).waitFor();
+    await page.waitForFunction(() => document.querySelector(".match-ammo-row strong")?.textContent?.trim() === "30 / 30");
     const rifleAmmoBefore = await ammo.textContent();
     await page.locator(".touch-btn.shoot").click();
     await page.waitForFunction(previous => {
