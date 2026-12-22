@@ -1119,6 +1119,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           if (target.userData.hp > 0 && target.userData.kind === "ZOMBIE") {
             target.userData.hitUntil = performance.now() / 1000 + 0.38;
             setZombieMotion(target, "hit");
+          } else if (target.userData.hp > 0 && target.userData.kind === "DRONE") {
+            target.userData.hitUntil = performance.now() / 1000 + 0.32;
+            setDroneMotion(target, "hit");
           }
           if (target.userData.healthFill) {
             const ratio = Math.max(0,target.userData.hp / target.userData.maxHp);
