@@ -753,10 +753,16 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       Object.entries(channel.presenceState()).forEach(([key, entries]) => {
         (entries as Array<{ user_id?: string }>).forEach(entry => activeIds.add(entry.user_id ?? key));
       });
+      // Presence includes eliminated players until they disconnect. Keep the
+      // elimination ledger authoritative so a routine presence refresh cannot
+      // resurrect a defeated avatar or inflate the ALIVE counter.
+      const aliveIds = new Set([...activeIds].filter(id =>
+        id !== playerId && !processedEliminations.current.has(id)
+      ));
       remotePlayers.current.forEach((avatar, id) => {
-        avatar.visible = activeIds.has(id);
+        avatar.visible = aliveIds.has(id);
       });
-      setRemoteAliveCount(Math.max(0, [...activeIds].filter(id => id !== playerId).length));
+      setRemoteAliveCount(aliveIds.size);
     });
     return () => {
       remotePlayers.current.forEach(avatar => sceneRef.current?.remove(avatar));
