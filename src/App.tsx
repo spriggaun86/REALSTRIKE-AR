@@ -24,6 +24,7 @@ export function Game() {
   const [reserveAmmo, setReserveAmmo] = useState(120);
   const [reloading, setReloading] = useState(false);
   const reloadTimer = useRef<number | null>(null);
+  const weaponView = useRef<THREE.Group | null>(null);
   const raycaster = useRef(new THREE.Raycaster());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const damageTimeout = useRef<number | null>(null);
@@ -258,6 +259,7 @@ export function Game() {
       ammoPickups.current.push(cache);
     }
 
+    const pickupRespawnTimers: number[] = [];
     const placeAim = (event: PointerEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
       const x = (event.clientX - rect.left) / rect.width;
@@ -268,15 +270,18 @@ export function Game() {
       pickupRay.setFromCamera(aim.current, camera);
       const pickupHits = pickupRay.intersectObjects(ammoPickups.current, true);
       if (pickupHits.length) {
-        const pickup = pickupHits[0].object.userData.pickupRoot as THREE.Group | undefined;
+        let hitObject: THREE.Object3D | null = pickupHits[0].object;
+        while (hitObject && !hitObject.userData.pickupRoot) hitObject = hitObject.parent;
+        const pickup = hitObject?.userData.pickupRoot as THREE.Group | undefined;
         if (pickup && pickup.visible) {
           pickup.visible = false;
           setReserveAmmo(value => value + 18);
           setMessage("AMMO CACHE COLLECTED — +18 RESERVE ROUNDS");
-          window.setTimeout(() => {
+          const respawnTimer = window.setTimeout(() => {
             pickup.position.set((Math.random() - 0.5) * 8, 0.2, -2.2 - Math.random() * 8);
             pickup.visible = true;
           }, 9000);
+          pickupRespawnTimers.push(respawnTimer);
         }
       }
     };
@@ -313,6 +318,7 @@ export function Game() {
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", resize);
       renderer.domElement.removeEventListener("pointerdown", placeAim);
+      pickupRespawnTimers.forEach(window.clearTimeout);
       renderer.dispose();
       if (mount.current?.contains(renderer.domElement)) mount.current.removeChild(renderer.domElement);
       scene.traverse(o => {
@@ -455,7 +461,9 @@ export function Game() {
     view.position.set(0.42,-0.34,-0.72);
     view.rotation.set(-0.08,-0.12,0.02);
     camera.add(view);
+    weaponView.current = view;
     return () => {
+      if (weaponView.current === view) weaponView.current = null;
       camera.remove(view);
       view.traverse(o => {
         if (o instanceof THREE.Mesh) {
@@ -466,6 +474,39 @@ export function Game() {
       });
     };
   }, [weapon, aimMode]);
+
+  useEffect(() => {
+    const view = weaponView.current;
+    if (!view) return;
+    let frame = 0;
+    let start = 0;
+    const basePosition = new THREE.Vector3(0.42, -0.34, -0.72);
+    const baseRotation = new THREE.Euler(-0.08, -0.12, 0.02);
+    const duration = weapon === "SNIPER" ? 1750 : weapon === "AR" ? 1450 : 1150;
+    const animateReload = (time: number) => {
+      if (!start) start = time;
+      const progress = Math.min(1, (time - start) / duration);
+      const dip = Math.sin(progress * Math.PI);
+      const handShift = Math.sin(progress * Math.PI * 2);
+      view.position.set(basePosition.x + 0.025 * dip, basePosition.y - 0.19 * dip, basePosition.z + 0.11 * dip);
+      view.rotation.set(baseRotation.x + 0.22 * dip, baseRotation.y - 0.08 * dip, baseRotation.z + 0.12 * handShift);
+      if (progress < 1 && reloading) frame = requestAnimationFrame(animateReload);
+      else {
+        view.position.copy(basePosition);
+        view.rotation.copy(baseRotation);
+      }
+    };
+    if (reloading) frame = requestAnimationFrame(animateReload);
+    else {
+      view.position.copy(basePosition);
+      view.rotation.copy(baseRotation);
+    }
+    return () => cancelAnimationFrame(frame);
+  }, [reloading, weapon, aimMode]);
+
+  useEffect(() => () => {
+    if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
