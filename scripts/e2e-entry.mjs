@@ -67,7 +67,8 @@ try {
       await page.locator(".rs-gun.on strong").allTextContents(),
       ["VIPER PISTOL", "WARDEN ASSAULT RIFLE", "LONGBOW SNIPER"]
     );
-    await page.locator(".rs-gun img").nth(9).waitFor();
+    // The armory now has three weapon slots; do not wait for the old ten-image catalogue.
+    await page.locator(".rs-gun.on").first().waitFor({ state: "visible" });
     assert.deepEqual(errors, []);
     await page.screenshot({ path: "shots/armory.png" });
     await page.getByRole("button", { name: "DEPLOY" }).click();
