@@ -98,6 +98,19 @@ export default function MultiplayerGate() {
           setLaunched(true);
         });
     });
+    current.on("broadcast", { event: "room_closed" }, message => {
+      const payload = message.payload as { hostId?: string };
+      if (!payload.hostId || payload.hostId !== room.host_user_id) return;
+      void supabase.from("game_rooms").select("status,host_user_id").eq("id", room.id).maybeSingle()
+        .then(({ data, error }) => {
+          if (!error && data?.status === "cancelled" && data.host_user_id === payload.hostId) {
+            setNotice("HOST CLOSED THE ROOM");
+            setRoom(null);
+            setLaunched(false);
+            setLoadout(null);
+          }
+        });
+    });
     current.subscribe(async (status, err) => {
       if (status === "SUBSCRIBED") {
         const trackStatus = await current.track({ user_id: session.user.id, username, joined_at: new Date().toISOString() });
@@ -233,8 +246,19 @@ export default function MultiplayerGate() {
   async function leaveRoom() {
     if (!room || !session?.user) return;
     setBusy(true);
+    if (room.host_user_id === session.user.id) {
+      const { data: closedRoom, error: closeError } = await supabase.from("game_rooms")
+        .update({ status: "cancelled" }).eq("id", room.id)
+        .in("status", ["waiting", "starting", "active"]).select("id").maybeSingle();
+      if (closeError) setNotice("ROOM CLOSE FAILED: " + closeError.message);
+      if (closedRoom) {
+        const sent = await channel.current?.send({
+          type: "broadcast", event: "room_closed", payload: { hostId: session.user.id }
+        });
+        if (sent !== "ok") setNotice("ROOM CLOSED, BUT THE LOBBY CLOSE SIGNAL FAILED");
+      }
+    }
     await supabase.from("room_players").delete().eq("room_id", room.id).eq("user_id", session.user.id);
-    if (room.host_user_id === session.user.id) await supabase.from("game_rooms").update({ status: "cancelled" }).eq("id", room.id);
     setRoom(null); setLaunched(false); setLoadout(null); setBusy(false); setNotice("YOU LEFT THE ROOM");
   }
 
