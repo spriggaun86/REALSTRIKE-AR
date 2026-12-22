@@ -37,7 +37,10 @@ export function stepEnemyAI(
   const slotDistance = Math.hypot(dx, dz);
   const moving = slotDistance > 0.14;
   const attackRange = ringRadius + 0.3;
-  const attacking = !isDrone && playerDistance <= attackRange;
+  // Play a punch only during the short window opened by the combat cooldown.
+  // Staying inside melee range must not make the zombie loop its attack forever.
+  const attacking = !isDrone && playerDistance <= attackRange &&
+    (enemy.userData.attackAnimationUntil ?? 0) > elapsedSeconds;
   const motion: EnemyStep["motion"] = attacking ? "attack" :
     moving ? (slotDistance > 4.8 ? "run" : "walk") : "idle";
 
