@@ -77,7 +77,7 @@ export default function MultiplayerGate() {
 
   useEffect(() => {
     if (!room || !session?.user) return;
-    const current = supabase.channel("room:" + room.id, { config: { presence: { key: session.user.id }, broadcast: { self: true } } });
+    const current = supabase.channel("room:" + room.id, { config: { private: true, presence: { key: session.user.id }, broadcast: { self: true } } });
     channel.current = current;
     current.on("presence", { event: "sync" }, () => {
       const users = new Set<string>();
