@@ -1323,6 +1323,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     setScore(0);
     setKills(0);
     processedEliminations.current.clear();
+    const activePlayerIds = new Set<string>();
+    if (channel) Object.entries(channel.presenceState()).forEach(([key, entries]) => {
+      (entries as Array<{ user_id?: string }>).forEach(entry => activePlayerIds.add(entry.user_id ?? key));
+    });
+    remotePlayers.current.forEach((avatar, id) => { avatar.visible = activePlayerIds.has(id); });
+    setRemoteAliveCount(Math.max(0, [...activePlayerIds].filter(id => id !== playerId).length));
     setHp(100);
     hpRef.current = 100;
     setDamageArrow(null);
