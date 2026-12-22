@@ -321,30 +321,11 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const maxHp = drone ? 120 : rival ? 110 : 100;
       g.userData = { targetId: `${wave}:${i}`, hp: maxHp, maxHp, dead: false, kind, nextAttackAt: 0, deathDirection: i % 2 === 0 ? -1 : 1 };
 
-      if (drone && addDrone(g)) {
-        // modelled drone added
-      } else if (drone) {
-        const shell = mat(0x8a653d, 0.38, 0.72);
-        const dark = mat(0x202b34, 0.5, 0.7);
-        const glow = new THREE.MeshStandardMaterial({ color: 0xffa62b, emissive: 0xff6a00, emissiveIntensity: 1.8, metalness: 0.35 });
-        const core = sphere(g, 0.37, shell, [0, 1.22, 0], [1.18, 0.8, 0.82]);
-        core.userData.target = g;
-        core.userData.hitZone = "body";
-        sphere(g, 0.19, glow, [0, 1.22, -0.34], [1, 0.8, 0.5]);
-        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.14, 8), dark);
-        top.position.y = 1.58; g.add(top);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.045, 6, 20), glow);
-        ring.rotation.x = Math.PI / 2; ring.position.y = 1.12; g.add(ring);
-        for (const side of [-1, 1]) {
-          const arm = box(g, [0.72, 0.09, 0.12], dark, [side * 0.62, 1.22, 0]);
-          arm.rotation.z = side * -0.08;
-          const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.07, 10), shell);
-          rotor.position.set(side * 0.98, 1.25, 0); g.add(rotor);
-          const blade = box(g, [0.52, 0.025, 0.055], glow, [side * 0.98, 1.31, 0]);
-          blade.rotation.y = 0.4;
+      if (drone) {
+        if (!addDrone(g)) {
+          setMessage("RIGGED DRONE ASSET NOT READY — MATCH CANNOT START");
+          continue;
         }
-        const tail = box(g, [0.12, 0.12, 0.42], dark, [0, 1.18, 0.46]);
-        tail.rotation.x = 0.25;
       } else if (rival) {
         const skin = mat(0x9b806c);
         const cloth = mat(rival ? 0x283b4b : 0x3c5140);
