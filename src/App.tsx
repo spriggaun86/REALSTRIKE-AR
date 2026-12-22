@@ -5,6 +5,8 @@ import { stepEnemyAI } from "./enemyAI";
 import { DEFAULT_LOADOUT, getWeaponStats, loadArms, loadGun, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
+import { CameraPreview } from "@capacitor-community/camera-preview";
+import { DeviceOrientationControls } from "three/examples/jsm/controls/DeviceOrientationControls.js";
 import { NativeAR } from "./nativeAR";
 
 type Mode = "survival" | "battle";
@@ -17,6 +19,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const nativeCameraActive = useRef(false);
+  const cameraPreviewActive = useRef(false);
+  const deviceOrientationControls = useRef<DeviceOrientationControls | null>(null);
   const arGroundPosition = useRef<THREE.Vector3 | null>(null);
   const arGroundLocked = useRef(false);
   const arSpawned = useRef(false);
@@ -455,6 +459,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           });
         }
       });
+      deviceOrientationControls.current?.update();
       renderer.render(scene, camera);
     };
     animate(0);
@@ -750,17 +755,50 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       void NativeAR.stopSession().catch(() => undefined);
       nativeCameraActive.current = false;
     }
+    if (cameraPreviewActive.current) {
+      void CameraPreview.stop().catch(() => undefined);
+      cameraPreviewActive.current = false;
+    }
+    deviceOrientationControls.current?.disconnect();
+    deviceOrientationControls.current = null;
     document.documentElement.style.backgroundColor = "";
     document.body.style.backgroundColor = "";
     const root = document.getElementById("root");
     if (root) root.style.backgroundColor = "";
   }, []);
 
+  async function startCameraOverlayFallback() {
+    await CameraPreview.start({
+      position: "rear",
+      toBack: true,
+      width: window.screen.width,
+      height: window.screen.height,
+      disableAudio: true,
+      lockAndroidOrientation: true
+    });
+    cameraPreviewActive.current = true;
+    document.documentElement.style.backgroundColor = "transparent";
+    document.body.style.backgroundColor = "transparent";
+    const root = document.getElementById("root");
+    if (root) root.style.backgroundColor = "transparent";
+    const camera = cameraRef.current;
+    if (camera) {
+      deviceOrientationControls.current?.disconnect();
+      deviceOrientationControls.current = new DeviceOrientationControls(camera);
+      deviceOrientationControls.current.connect();
+    }
+    setCameraOn(true);
+    setMessage("LIVE CAMERA OVERLAY — ARCORE WORLD TRACKING UNAVAILABLE ON THIS DEVICE");
+  }
+
   async function enableCamera() {
     try {
       if (Capacitor.getPlatform() === "android") {
-        const capability = await NativeAR.isSupported();
-        if (!capability.supported) throw new Error("this phone does not support ARCore world tracking");
+        const capability = await NativeAR.isSupported().catch(() => ({ supported: false, backend: "unavailable" }));
+        if (!capability.supported) {
+          await startCameraOverlayFallback();
+          return;
+        }
         arGroundPosition.current = null;
         arGroundLocked.current = false;
         arSpawned.current = false;
@@ -791,8 +829,16 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         nativeCameraActive.current = false;
         try { await NativeAR.stopSession(); } catch {}
       }
+      if (Capacitor.getPlatform() === "android" && !cameraPreviewActive.current) {
+        try {
+          await startCameraOverlayFallback();
+          return;
+        } catch (fallbackError) {
+          console.error("[realstrike] camera overlay fallback failed", fallbackError);
+        }
+      }
       const detail = error instanceof Error ? error.message : "permission denied or camera unavailable";
-      setMessage("AR FAILED — " + detail.slice(0, 58).toUpperCase());
+      setMessage("CAMERA FAILED — " + detail.slice(0, 58).toUpperCase());
     }
   }
 
@@ -1038,6 +1084,12 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           delete camera.userData.arProjection;
         }
       }
+      if (cameraPreviewActive.current) {
+        await CameraPreview.stop();
+        cameraPreviewActive.current = false;
+      }
+      deviceOrientationControls.current?.disconnect();
+      deviceOrientationControls.current = null;
       stream.current?.getTracks().forEach(track => track.stop());
       stream.current = null;
       if (video.current) video.current.srcObject = null;
