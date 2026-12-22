@@ -1286,6 +1286,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const joystickUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const knob = event.currentTarget.querySelector(".joystick-knob") as HTMLElement | null;
     if (knob) knob.style.transform = "translate(0, 0)";
+    if (aimControlModeRef.current === "stick") {
+      aim.current.set(0, 0);
+      setAimPoint({ x: 50, y: 50 });
+    }
   };
 
   function throwGrenade() {
