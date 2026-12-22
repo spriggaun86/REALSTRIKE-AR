@@ -24,6 +24,7 @@ export default function MultiplayerGate() {
   const [leaderboard, setLeaderboard] = useState<Leader[]>([]);
   const [code, setCode] = useState("");
   const channel = useRef<RealtimeChannel | null>(null);
+  const [gameChannel, setGameChannel] = useState<RealtimeChannel | null>(null);
 
   const refreshLeaderboard = useCallback(async () => {
     const { data, error } = await supabase.from("player_profiles")
@@ -76,11 +77,13 @@ export default function MultiplayerGate() {
       if (status === "SUBSCRIBED") {
         const trackStatus = await current.track({ user_id: session.user.id, username, joined_at: new Date().toISOString() });
         if (trackStatus !== "ok") setNotice("LOBBY PRESENCE FAILED: " + trackStatus);
+        setGameChannel(current);
       } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
         setNotice("LOBBY CONNECTION " + status + (err?.message ? ": " + err.message : ""));
       }
     });
     return () => {
+      setGameChannel(null);
       void supabase.removeChannel(current);
       if (channel.current === current) channel.current = null;
     };
@@ -182,7 +185,7 @@ export default function MultiplayerGate() {
     else void refreshLeaderboard();
   }
 
-  if (launched && room) return <><Game playerCount={room.max_players} onKill={() => void recordKill()} /><div style={{ position: "fixed", top: 8, right: 8, zIndex: 10000, padding: "7px 10px", borderRadius: 8, background: "#101c24ed", border: "1px solid #536572", color: "#c9f3e4", fontSize: 11 }}>ROOM {room.room_code} · {online} CONNECTED</div></>;
+  if (launched && room) return <><Game playerCount={room.max_players} channel={gameChannel} playerId={session?.user.id ?? ""} onKill={() => void recordKill()} /><div style={{ position: "fixed", top: 8, right: 8, zIndex: 10000, padding: "7px 10px", borderRadius: 8, background: "#101c24ed", border: "1px solid #536572", color: "#c9f3e4", fontSize: 11 }}>ROOM {room.room_code} · {online} CONNECTED</div></>;
   if (room) return <main style={shell}><section style={panel}>
     <div style={{ color: "#e34a52", fontWeight: 900, letterSpacing: 3 }}>REALSTRIKE AR</div>
     <h1 style={{ marginBottom: 5 }}>ONLINE LOBBY</h1>
