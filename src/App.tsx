@@ -662,13 +662,14 @@ export function Game() {
     }
   }
   return <main className={cameraOn && Capacitor.isNativePlatform() ? "app native-camera-live" : "app"}>
-    <header>
-      <div className="brand"><span className="mark">R</span><div><b>REALSTRIKE</b><small>AR COMBAT PROTOTYPE</small></div></div>
-      <div className="status"><i /> BUILD 0.3 · LOCAL TEST</div>
+    <header className="match-header">
+      <div className="brand"><span className="mark">R</span><div><b>REALSTRIKE</b><small>TACTICAL OPERATIONS</small></div></div>
+      <div className="match-top-right"><span className="match-live"><i /> LIVE SESSION</span><span className="match-ping">PING --</span><button className="match-menu" aria-label="Match menu" onClick={() => setMessage("MATCH MENU — SAFE PLAY AREA ONLY")}>Ⅱ</button></div>
     </header>
-    <section className="arena">
+    <section className="arena match-arena">
       <video ref={video} autoPlay playsInline muted className={cameraOn ? "camera live" : "camera"} />
       <div ref={mount} className="three-view" />
+      <div className="match-label"><b>{mode === "survival" ? "SURVIVAL OPS" : "BATTLE ROYALE"}</b><span>SECTOR 07 · TRAINING</span></div>
       <div className="top-hud">
         <div className="health"><small>PLAYER HEALTH</small><strong>{hp} HP</strong><div className="bar"><span style={{ width: hp + "%" }} /></div></div>
         <div className="score"><small>{mode === "survival" ? "WAVE " + wave : "RIVALS ELIMINATED"}</small><strong>{mode === "survival" ? String(wave).padStart(2, "0") : kills.toString().padStart(2, "0")}</strong>{mode === "battle" && <small className="points">ALIVE {targets.current.filter(t => !t.userData.dead).length + (hp > 0 ? 1 : 0)}</small>}<small className="points">SCORE {score.toString().padStart(5, "0")}</small></div>
@@ -681,14 +682,14 @@ export function Game() {
       {grenadeThrowing && <div className="grenade-projectile" onAnimationEnd={detonateGrenade}><span /></div>}
       {explosion && <div className="grenade-blast" /> }
     </section>
-    <section className="controls">
-      <div className="mode-tabs">
+    <section className="controls match-controls">
+      <div className="mode-tabs match-mode-tabs">
         <button className={mode === "survival" ? "active" : ""} onClick={() => changeMode("survival")}>SURVIVAL</button>
         <button className={mode === "battle" ? "active" : ""} onClick={() => changeMode("battle")}>BATTLE ROYALE</button>
       </div>
-      <div className="weapon-row">{(["PISTOL", "AR", "SNIPER"] as Weapon[]).map((w, i) => <button key={w} onClick={() => setWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {w}<small>{WEAPONS[w].damage} BODY / {WEAPONS[w].headshot} HEAD</small></button>)}</div>
-      <div className="ammo-row"><span>{WEAPONS[weapon].label}</span><strong>{ammo} / {WEAPONS[weapon].capacity}</strong><button className="reload" onClick={reload}>RELOAD</button></div>
-      <div className="action-row"><button className="secondary" onClick={toggleCamera}>{cameraOn ? "TURN CAMERA OFF" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
+      <div className="weapon-row match-weapon-row">{(["PISTOL", "AR", "SNIPER"] as Weapon[]).map((w, i) => <button key={w} onClick={() => setWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {w}<small>{WEAPONS[w].damage} BODY / {WEAPONS[w].headshot} HEAD</small></button>)}</div>
+      <div className="ammo-row match-ammo-row"><span>{WEAPONS[weapon].label}</span><strong>{ammo} / {WEAPONS[weapon].capacity}</strong><button className="reload" onClick={reload}>RELOAD</button></div>
+      <div className="action-row match-action-row"><button className="secondary" onClick={toggleCamera}>{cameraOn ? "TURN CAMERA OFF" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
       {hp <= 0 && <button className="restart" onClick={() => changeMode(mode)}>RESTART {mode === "survival" ? "SURVIVAL" : "BATTLE ROYALE"}</button>}
       <p className="notice">Both modes now have distinct target behaviour: Survival scales zombie/drone waves; Battle Royale pits you against rival training units with an alive count. These are local gameplay simulations, not connected online opponents yet. Shared AR tracking and network matchmaking remain to be built.</p>
     </section>
