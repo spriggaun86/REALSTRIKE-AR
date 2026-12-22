@@ -25,13 +25,8 @@ async function inspect(file, requiredAnimations = []) {
   console.log(`[assets] OK ${file} (${(info.size / 1024).toFixed(0)} KB, ${animations.length} clips)`);
 }
 
-for (const character of [
-  "public/models/Skeleton_Minion.glb",
-  "public/models/Skeleton_Rogue.glb",
-  "public/models/Skeleton_Warrior.glb",
-  "public/models/Skeleton_Mage.glb"
-]) await inspect(character);
-
+await inspect("public/models/zombies/zombie-male.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
+await inspect("public/models/zombies/zombie-female.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
 await inspect("public/models/drone.glb", [/^idle$/i, /^attack$/i, /^hit$/i]);
 await inspect("public/models/arms/arms.glb");
 await inspect("public/models/guns/pistol.glb");
