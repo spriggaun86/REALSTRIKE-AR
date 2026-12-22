@@ -121,13 +121,13 @@ try {
 
     // The room requests auto-camera; verify that the real touch HUD toggle
     // can turn it off and back on after the browser grants camera permission.
-    const cameraButton = page.locator(".touch-btn.camera");
+    const cameraButton = page.locator(".touch-btn.camera-toggle");
     await cameraButton.waitFor({ state: "visible" });
-    await page.locator(".touch-btn.camera.active").waitFor({ timeout: 12000 });
+    await page.locator(".touch-btn.camera-toggle.active").waitFor({ timeout: 12000 });
     await cameraButton.evaluate(el => el.click());
-    await page.locator(".touch-btn.camera:not(.active)").waitFor();
+    await page.locator(".touch-btn.camera-toggle:not(.active)").waitFor();
     await cameraButton.evaluate(el => el.click());
-    await page.locator(".touch-btn.camera.active").waitFor({ timeout: 8000 });
+    await page.locator(".touch-btn.camera-toggle.active").waitFor({ timeout: 8000 });
     await page.getByRole("button", { name: "Leave match" }).click();
     await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
   });
