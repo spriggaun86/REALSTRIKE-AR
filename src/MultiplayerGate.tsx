@@ -5,9 +5,9 @@ import { Game } from "./App";
 
 type Room = { id: string; room_code: string; mode: "survival" | "battle_royale"; status: string; host_user_id: string; max_players: number };
 const shell: CSSProperties = { minHeight: "100dvh", background: "#080d12", color: "#eef4f6", display: "grid", placeItems: "center", padding: 20, fontFamily: "Arial, sans-serif" };
-const panel: React.CSSProperties = { width: "min(100%, 440px)", background: "linear-gradient(145deg,#17232c,#0c131a)", border: "1px solid #30414d", borderRadius: 18, padding: 24, boxSizing: "border-box", boxShadow: "0 18px 60px #0009" };
-const field: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: "14px 13px", borderRadius: 9, border: "1px solid #41525e", background: "#080e14", color: "white", fontSize: 16, marginTop: 8 };
-const action: React.CSSProperties = { width: "100%", padding: 14, border: 0, borderRadius: 9, background: "#d52e39", color: "white", fontWeight: 800, letterSpacing: 1, marginTop: 12 };
+const panel: CSSProperties = { width: "min(100%, 440px)", background: "linear-gradient(145deg,#17232c,#0c131a)", border: "1px solid #30414d", borderRadius: 18, padding: 24, boxSizing: "border-box", boxShadow: "0 18px 60px #0009" };
+const field: CSSProperties = { width: "100%", boxSizing: "border-box", padding: "14px 13px", borderRadius: 9, border: "1px solid #41525e", background: "#080e14", color: "white", fontSize: 16, marginTop: 8 };
+const action: CSSProperties = { width: "100%", padding: 14, border: 0, borderRadius: 9, background: "#d52e39", color: "white", fontWeight: 800, letterSpacing: 1, marginTop: 12 };
 
 export default function MultiplayerGate() {
   const [session, setSession] = useState<Session | null>(null);
