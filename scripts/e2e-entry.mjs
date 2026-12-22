@@ -118,8 +118,8 @@ try {
       return button instanceof HTMLButtonElement && !button.disabled;
     });
     await reloadButton.click();
-    await page.locator(".match-ammo-row.is-reloading").waitFor();
-    await page.waitForTimeout(2100);
+    // Assert the completed reload result, not a transient CSS animation state.
+    await page.waitForFunction(() => document.querySelector(".match-ammo-row strong")?.textContent?.trim() === "30 / 30", { timeout: 12000 });
     assert.match(await ammo.textContent(), /30 \/ 30/);
 
     await page.waitForTimeout(2500);
