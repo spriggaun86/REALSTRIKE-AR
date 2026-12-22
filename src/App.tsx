@@ -19,7 +19,7 @@ function markTargetDead(target: Target) {
 }
 
 
-export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, autoCamera = false, loadout = DEFAULT_LOADOUT }: { loadout?: Weapon[]; onExit?: () => void; autoCamera?: boolean; onKill?: (kind: string) => void; playerCount?: number; channel?: RealtimeChannel | null; playerId?: string } = {}) {
+export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, autoCamera = false, loadout = DEFAULT_LOADOUT, initialMode = "survival", modeLocked = false }: { loadout?: Weapon[]; onExit?: () => void; autoCamera?: boolean; onKill?: (kind: string) => void; playerCount?: number; channel?: RealtimeChannel | null; playerId?: string; initialMode?: Mode; modeLocked?: boolean } = {}) {
   const mount = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -72,10 +72,16 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const [grenades, setGrenades] = useState(2);
   const [grenadeThrowing, setGrenadeThrowing] = useState(false);
   const [explosion, setExplosion] = useState(false);
-  const [mode, setMode] = useState<Mode>("survival");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [weapon, setWeapon] = useState<Weapon>(loadout[0]);
   const [cameraOn, setCameraOn] = useState(false);
   const [hp, setHp] = useState(100);
+  const hpRef = useRef(100);
+  hpRef.current = hp;
+  const onKillRef = useRef(onKill);
+  onKillRef.current = onKill;
+  const processedEliminations = useRef(new Set<string>());
+  const [remoteAliveCount, setRemoteAliveCount] = useState(Math.max(0, playerCount - 1));
   const [damageArrow, setDamageArrow] = useState<DamageArrow | null>(null);
   const [incomingFlash, setIncomingFlash] = useState(false);
   const [hitNumber, setHitNumber] = useState<{left:number;top:number;damage:number;headshot:boolean;key:number}|null>(null);
@@ -110,7 +116,70 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       }
     };
     channel.on("broadcast", { event: "pve_hit" }, message => applyRemoteHit(message.payload as { targetIndex?: number; damage?: number; playerId?: string }));
+
+    channel.on("broadcast", { event: "pvp_hit" }, message => {
+      const payload = message.payload as { targetPlayerId?: string; shooterId?: string; damage?: number };
+      if (!playerId || payload.targetPlayerId !== playerId || payload.shooterId === playerId || typeof payload.damage !== "number") return;
+      const previousHp = hpRef.current;
+      if (previousHp <= 0) return;
+      const damage = Math.max(1, Math.min(200, Math.round(payload.damage)));
+      const nextHp = Math.max(0, previousHp - damage);
+      hpRef.current = nextHp;
+      setHp(nextHp);
+      setMessage(nextHp === 0 ? "YOU WERE ELIMINATED" : `ENEMY PLAYER HIT YOU — ${damage} DAMAGE`);
+      setIncomingFlash(true);
+      if (incomingFlashTimer.current !== null) window.clearTimeout(incomingFlashTimer.current);
+      incomingFlashTimer.current = window.setTimeout(() => setIncomingFlash(false), 220);
+
+      const shooter = payload.shooterId ? remotePlayers.current.get(payload.shooterId) : null;
+      const camera = cameraRef.current;
+      if (shooter && camera) {
+        const point = shooter.position.clone();
+        point.y += 1.4;
+        const projected = point.project(camera);
+        const dx = projected.x;
+        const dy = -projected.y;
+        setDamageArrow({
+          left: THREE.MathUtils.clamp((dx * 0.5 + 0.5) * 100, 5, 95),
+          top: THREE.MathUtils.clamp((dy * 0.5 + 0.5) * 100, 8, 92),
+          angle: Math.atan2(dy, dx) * 180 / Math.PI
+        });
+      } else {
+        setDamageArrow({ left: 50, top: 50, angle: 0 });
+      }
+      if (damageTimeout.current !== null) window.clearTimeout(damageTimeout.current);
+      damageTimeout.current = window.setTimeout(() => setDamageArrow(null), 950);
+
+      if (nextHp === 0) {
+        void channel.send({
+          type: "broadcast",
+          event: "pvp_elimination",
+          payload: { victimId: playerId, killerId: payload.shooterId ?? "" }
+        });
+      }
+    });
+
+    channel.on("broadcast", { event: "pvp_elimination" }, message => {
+      const payload = message.payload as { victimId?: string; killerId?: string };
+      if (!payload.victimId || processedEliminations.current.has(payload.victimId)) return;
+      processedEliminations.current.add(payload.victimId);
+      if (payload.victimId !== playerId) {
+        const victim = remotePlayers.current.get(payload.victimId);
+        if (victim) victim.visible = false;
+        setRemoteAliveCount(value => Math.max(0, value - 1));
+      }
+      if (payload.killerId === playerId) {
+        setKills(value => value + 1);
+        setScore(value => value + 200);
+        onKillRef.current?.("PLAYER");
+        setMessage("PLAYER ELIMINATED");
+      }
+    });
   }, [channel, playerId]);
+
+  useEffect(() => {
+    setRemoteAliveCount(Math.max(0, playerCount - 1));
+  }, [playerCount]);
 
   // Use GPS speed when it is reliable; fall back to step cadence from the
   // phone accelerometer so walking/running still responds indoors.
@@ -386,7 +455,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     gridMaterials.forEach(m => { (m as THREE.Material & { transparent?: boolean; opacity?: number }).transparent = true; (m as THREE.Material & { opacity?: number }).opacity = 0.28; });
     scene.add(grid);
     floor.name = "range-floor"; grid.name = "range-grid";
-    spawnTargets(scene, Math.min(5 + (playerCount - 1) * 2, 20));
+    spawnTargets(scene, mode === "survival" ? Math.min(5 + (playerCount - 1) * 2, 20) : 0);
     ammoPickups.current = [];
     const pickupMat = new THREE.MeshStandardMaterial({ color: 0xd9a83f, metalness: 0.55, roughness: 0.38, emissive: 0x5a3508, emissiveIntensity: 0.5 });
     const pickupDark = new THREE.MeshStandardMaterial({ color: 0x17232b, metalness: 0.25, roughness: 0.7 });
@@ -640,9 +709,13 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         const skin = new THREE.MeshStandardMaterial({ color: 0xb98c70, roughness: 0.9 });
         const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.85, 0.34), uniform);
         torso.position.y = 1.25;
+        torso.userData.remotePlayerId = payload.playerId;
+        torso.userData.hitZone = "body";
         avatar.add(torso);
         const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), skin);
         head.position.y = 1.86;
+        head.userData.remotePlayerId = payload.playerId;
+        head.userData.hitZone = "head";
         avatar.add(head);
         const pack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 0.18), dark);
         pack.position.set(0, 1.3, 0.24);
@@ -660,6 +733,18 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       if (typeof payload.heading === "number") avatar.rotation.y = -payload.heading * Math.PI / 180;
     };
     channel.on("broadcast", { event: "player_state" }, message => updateRemote(message.payload as { playerId?: string; latitude?: number; longitude?: number; heading?: number | null }));
+    channel.on("presence", { event: "sync" }, () => {
+      const activeIds = new Set<string>();
+      Object.entries(channel.presenceState()).forEach(([key, entries]) => {
+        (entries as Array<{ user_id?: string }>).forEach(entry => activeIds.add(entry.user_id ?? key));
+      });
+      remotePlayers.current.forEach((avatar, id) => {
+        if (!activeIds.has(id) && avatar.visible) {
+          avatar.visible = false;
+          setRemoteAliveCount(value => Math.max(0, value - 1));
+        }
+      });
+    });
     return () => {
       remotePlayers.current.forEach(avatar => sceneRef.current?.remove(avatar));
       remotePlayers.current.clear();
@@ -667,7 +752,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   }, [channel, playerId]);
 
   useEffect(() => {
-    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, 20) : 5);
+    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, 20) : 0);
   }, [mode, wave, spawnTargets, playerCount, zombiesReady]);
 
   useEffect(() => {
@@ -1009,10 +1094,17 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     raycaster.current.setFromCamera(aim.current, camera);
     const live = targets.current.filter(t => !t.userData.dead);
     const hits = raycaster.current.intersectObjects(live, true);
+    const playerHits = mode === "battle"
+      ? raycaster.current.intersectObjects(Array.from(remotePlayers.current.values()).filter(avatar => avatar.visible), true)
+          .filter(hit => typeof hit.object.userData.remotePlayerId === "string")
+      : [];
+    const playerHit = playerHits[0];
+    const playerHitFirst = !!playerHit && (!hits[0] || playerHit.distance < hits[0].distance);
+    const firstHit = playerHitFirst ? playerHit : hits[0];
     const tracerStart = new THREE.Vector3();
     if (weaponView.current) weaponView.current.getWorldPosition(tracerStart);
     else camera.getWorldPosition(tracerStart);
-    const tracerEnd = hits[0]?.point.clone() ?? camera.position.clone().addScaledVector(raycaster.current.ray.direction, 22);
+    const tracerEnd = firstHit?.point.clone() ?? camera.position.clone().addScaledVector(raycaster.current.ray.direction, 22);
     const tracerGeometry = new THREE.BufferGeometry().setFromPoints([tracerStart, tracerEnd]);
     const tracerMaterial = new THREE.LineBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.88 });
     const tracer = new THREE.Line(tracerGeometry, tracerMaterial);
@@ -1022,17 +1114,41 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       tracerGeometry.dispose();
       tracerMaterial.dispose();
     }, 72);
-    if (hits[0]) {
+    if (firstHit) {
       const impactGeometry = new THREE.SphereGeometry(0.055, 7, 6);
       const impactMaterial = new THREE.MeshBasicMaterial({ color: 0xffa94f });
       const impact = new THREE.Mesh(impactGeometry, impactMaterial);
-      impact.position.copy(hits[0].point);
+      impact.position.copy(firstHit.point);
       scene.add(impact);
       window.setTimeout(() => {
         scene.remove(impact);
         impactGeometry.dispose();
         impactMaterial.dispose();
       }, 115);
+    }
+    if (playerHitFirst && playerHit) {
+      const victimId = String(playerHit.object.userData.remotePlayerId);
+      const isHeadshot = playerHit.object.userData.hitZone === "head";
+      const damage = isHeadshot ? stats.headshot : stats.damage;
+      if (channel && victimId !== playerId) {
+        void channel.send({
+          type: "broadcast",
+          event: "pvp_hit",
+          payload: { targetPlayerId: victimId, shooterId: playerId, damage }
+        });
+      }
+      const projectedHit = playerHit.point.clone().project(camera);
+      setHitNumber({
+        left: THREE.MathUtils.clamp((projectedHit.x * 0.5 + 0.5) * 100, 5, 95),
+        top: THREE.MathUtils.clamp((-projectedHit.y * 0.5 + 0.5) * 100, 8, 88),
+        damage,
+        headshot: isHeadshot,
+        key: performance.now()
+      });
+      if (hitNumberTimer.current !== null) window.clearTimeout(hitNumberTimer.current);
+      hitNumberTimer.current = window.setTimeout(() => setHitNumber(null), 850);
+      setMessage(isHeadshot ? "PLAYER HEADSHOT" : "PLAYER HIT");
+      return;
     }
     if (!hits.length) { setMessage("SHOT MISSED — ADJUST YOUR AIM"); return; }
     const target = (hits[0].object.userData.target || hits[0].object.parent) as Target;
@@ -1215,6 +1331,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     setScore(0);
     setKills(0);
     setHp(100);
+    hpRef.current = 100;
     setDamageArrow(null);
     setGrenades(2);
     magazines.current = {};
@@ -1290,7 +1407,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       <div className="match-label"><b>{mode === "survival" ? "SURVIVAL OPS" : "BATTLE ROYALE"}</b><span>SECTOR 07</span></div>
       <div className="top-hud">
         <div className="health"><small>PLAYER HEALTH</small><strong>{hp} HP</strong><div className="bar"><span style={{ width: hp + "%" }} /></div></div>
-        <div className="score"><small>{mode === "survival" ? "WAVE " + wave : "RIVALS ELIMINATED"}</small><strong>{mode === "survival" ? String(wave).padStart(2, "0") : kills.toString().padStart(2, "0")}</strong>{mode === "battle" && <small className="points">ALIVE {targets.current.filter(t => !t.userData.dead).length + (hp > 0 ? 1 : 0)}</small>}<small className="points">SCORE {score.toString().padStart(5, "0")}</small></div>
+        <div className="score"><small>{mode === "survival" ? "WAVE " + wave : "RIVALS ELIMINATED"}</small><strong>{mode === "survival" ? String(wave).padStart(2, "0") : kills.toString().padStart(2, "0")}</strong>{mode === "battle" && <small className="points">ALIVE {remoteAliveCount + (hp > 0 ? 1 : 0)}</small>}<small className="points">SCORE {score.toString().padStart(5, "0")}</small></div>
       </div>
       {aimMode && getWeaponStats(weapon).scope && <div className="sniper-scope" aria-label="Sniper scope, approximately four-times virtual magnification"><div className="scope-reticle"><i /><b /><em /></div><span className="scope-magnification">4× OPTIC</span><span className="scope-range">RANGE VIEW</span></div>}
       <div className="crosshair" style={{ left: aimPoint.x + "%", top: aimPoint.y + "%" }}><span /><span /></div>
@@ -1304,15 +1421,15 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       {explosion && <div className="grenade-blast" /> }
     </section>
     <section className="controls match-controls">
-      <div className="mode-tabs match-mode-tabs">
+      {!modeLocked && <div className="mode-tabs match-mode-tabs">
         <button className={mode === "survival" ? "active" : ""} onClick={() => changeMode("survival")}>SURVIVAL</button>
         <button className={mode === "battle" ? "active" : ""} onClick={() => changeMode("battle")}>BATTLE ROYALE</button>
-      </div>
+      </div>}
       <div className="weapon-row match-weapon-row">{loadout.map((w, i) => <button key={w} onClick={() => selectWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {getWeaponStats(w).label}<small>{getWeaponStats(w).damage} BODY / {getWeaponStats(w).headshot} HEAD</small></button>)}</div>
       <div className={reloading ? "ammo-row match-ammo-row is-reloading" : "ammo-row match-ammo-row"}><span>{getWeaponStats(weapon).label}</span><strong>{ammo} / {getWeaponStats(weapon).capacity}</strong><small className="reserve-count">+{reserveAmmo}</small><button className="reload" onClick={reload} disabled={reloading || ammo >= getWeaponStats(weapon).capacity || reserveAmmo <= 0}>{reloading ? "RELOADING..." : "RELOAD"}</button></div>
       <div className="action-row match-action-row"><button className="secondary" onClick={toggleCamera}>{cameraOn ? "TURN CAMERA OFF" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
       {hp <= 0 && <button className="restart" onClick={() => changeMode(mode)}>RESTART {mode === "survival" ? "SURVIVAL" : "BATTLE ROYALE"}</button>}
-      <p className="notice">Ammo caches spawn around the range. Tap a glowing supply case to collect 18 reserve rounds. Reloading takes time and only transfers rounds from reserve ammunition. PvE waves scale enemy count with the selected squad size (1–4) and wave number. Zombies and drones both award leaderboard kills. Shared enemy health, positions and combat still need their realtime multiplayer layer.</p>
+      <p className="notice">Ammo caches spawn around the range. Tap a glowing supply case to collect 18 reserve rounds. Reloading transfers rounds from reserve ammunition. Co-op shares enemy damage; Battle Royale targets connected room players. Player positions are GPS-relative and combat is client-broadcast, so server-authoritative validation and shared AR anchors remain release blockers.</p>
     </section>
   </main>;
 }
