@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import * as THREE from "three";
 import { addDrone, addZombie, loadDrone, loadZombies, setZombieMotion } from "./zombies";
 import { stepEnemyAI } from "./enemyAI";
-import { DEFAULT_LOADOUT, getWeaponStats, loadGun, type Weapon } from "./weapons";
+import { DEFAULT_LOADOUT, getWeaponStats, loadArms, loadGun, type Weapon } from "./weapons";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { CameraPreview } from "@capacitor-community/camera-preview";
@@ -342,14 +342,30 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const heldWeapon = weaponView.current;
       if (heldWeapon && !reloadingRef.current) {
         const aiming = aimModeRef.current;
-        const targetX = aiming ? 0.055 : 0.34;
-        const targetY = aiming ? -0.19 : -0.27;
-        const targetZ = aiming ? -0.84 : -1.05;
+        const targetX = aiming ? 0 : 0.02;
+        const targetY = aiming ? -0.18 : -0.22;
+        const targetZ = aiming ? -0.78 : -0.9;
         heldWeapon.position.x = THREE.MathUtils.damp(heldWeapon.position.x, targetX, 14, delta);
         heldWeapon.position.y = THREE.MathUtils.damp(heldWeapon.position.y, targetY, 14, delta);
         heldWeapon.position.z = THREE.MathUtils.damp(heldWeapon.position.z, targetZ, 14, delta) + weaponRecoil.current;
         heldWeapon.rotation.x = THREE.MathUtils.damp(heldWeapon.rotation.x, aiming ? -0.025 : 0.02, 14, delta) - weaponRecoil.current * 0.45;
-        heldWeapon.rotation.y = THREE.MathUtils.damp(heldWeapon.rotation.y, aiming ? 0.015 : 0.1, 14, delta);
+        heldWeapon.rotation.y = THREE.MathUtils.damp(heldWeapon.rotation.y, aiming ? 0 : 0.02, 14, delta);
+        const armRig = heldWeapon.getObjectByName("player-arms") as THREE.Group | undefined;
+        const bones = armRig?.userData.bones as Record<string, THREE.Bone | undefined> | undefined;
+        const rest = armRig?.userData.restRotations as Record<string, THREE.Euler> | undefined;
+        if (bones && rest) {
+          const blend = aiming ? 1 : 0;
+          if (bones.rightUpperArm && rest.rightUpperArm) {
+            bones.rightUpperArm.rotation.x = rest.rightUpperArm.x + blend * 0.045 - weaponRecoil.current * 0.5;
+            bones.rightUpperArm.rotation.z = rest.rightUpperArm.z - blend * 0.025;
+          }
+          if (bones.leftUpperArm && rest.leftUpperArm) {
+            bones.leftUpperArm.rotation.x = rest.leftUpperArm.x + blend * 0.035 - weaponRecoil.current * 0.35;
+            bones.leftUpperArm.rotation.z = rest.leftUpperArm.z + blend * 0.025;
+          }
+          if (bones.rightWrist && rest.rightWrist) bones.rightWrist.rotation.x = rest.rightWrist.x - weaponRecoil.current * 0.65;
+          if (bones.leftWrist && rest.leftWrist) bones.leftWrist.rotation.x = rest.leftWrist.x - weaponRecoil.current * 0.45;
+        }
       }
       const nextFov = THREE.MathUtils.damp(camera.fov, desiredFov, 13, delta);
       if (Math.abs(camera.fov - nextFov) > 0.015) {
@@ -469,13 +485,30 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const camera = cameraRef.current;
     if (!camera) return;
     const view = new THREE.Group();
-    view.position.set(0.34, -0.27, -1.05);
-    view.rotation.set(0.02, 0.1, 0);
+    view.position.set(0.02, -0.22, -0.9);
+    view.rotation.set(0.02, 0.02, 0);
     camera.add(view);
     weaponView.current = view;
     const long = getWeaponStats(weapon).capacity <= 8 || weapon === "machinegun";
     void loadGun(weapon, weapon.startsWith("pistol") ? 0.3 : long ? 0.66 : 0.48)
-      .then(gun => { view.add(gun); })
+      .then(gun => {
+        void loadArms().then(arms => {
+          view.add(arms);
+          const bones = arms.userData.bones as { rightSocket?: THREE.Bone } | undefined;
+          if (bones?.rightSocket) {
+            // The arm rig's right-hand socket is authored for a weapon; rotate the
+            // imported model so its muzzle follows the player's forward (-Z) axis.
+            gun.rotation.y = -Math.PI / 2;
+            gun.position.set(0, -0.02, -0.14);
+            bones.rightSocket.add(gun);
+          } else {
+            view.add(gun);
+          }
+        }).catch(error => {
+          console.warn("[realstrike] first-person arms unavailable; showing weapon only", error);
+          view.add(gun);
+        });
+      })
       .catch(error => { console.error("[realstrike] gun model failed", error); setMessage("WEAPON MODEL FAILED TO LOAD"); });
     return () => {
       if (weaponView.current === view) weaponView.current = null;
@@ -488,8 +521,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (!view) return;
     let frame = 0;
     let start = 0;
-    const basePosition = new THREE.Vector3(0.34, -0.27, -1.05);
-    const baseRotation = new THREE.Euler(0.02, 0.1, 0);
+    const basePosition = new THREE.Vector3(0.02, -0.22, -0.9);
+    const baseRotation = new THREE.Euler(0.02, 0.02, 0);
     const duration = getWeaponStats(weapon).reload;
     const animateReload = (time: number) => {
       if (!start) start = time;
@@ -498,10 +531,26 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const handShift = Math.sin(progress * Math.PI * 2);
       view.position.set(basePosition.x + 0.025 * dip, basePosition.y - 0.19 * dip, basePosition.z + 0.11 * dip);
       view.rotation.set(baseRotation.x + 0.22 * dip, baseRotation.y - 0.08 * dip, baseRotation.z + 0.12 * handShift);
+      const armRig = view.getObjectByName("player-arms") as THREE.Group | undefined;
+      const bones = armRig?.userData.bones as Record<string, THREE.Bone | undefined> | undefined;
+      const rest = armRig?.userData.restRotations as Record<string, THREE.Euler> | undefined;
+      if (bones && rest) {
+        if (bones.rightWrist && rest.rightWrist) bones.rightWrist.rotation.x = rest.rightWrist.x + 0.35 * dip;
+        if (bones.leftWrist && rest.leftWrist) bones.leftWrist.rotation.x = rest.leftWrist.x - 0.24 * dip;
+        if (bones.leftUpperArm && rest.leftUpperArm) bones.leftUpperArm.rotation.z = rest.leftUpperArm.z + 0.12 * handShift;
+      }
       if (progress < 1 && reloading) frame = requestAnimationFrame(animateReload);
       else {
         view.position.copy(basePosition);
         view.rotation.copy(baseRotation);
+        const armRig = view.getObjectByName("player-arms") as THREE.Group | undefined;
+        const bones = armRig?.userData.bones as Record<string, THREE.Bone | undefined> | undefined;
+        const rest = armRig?.userData.restRotations as Record<string, THREE.Euler> | undefined;
+        if (bones && rest) {
+          if (bones.rightWrist && rest.rightWrist) bones.rightWrist.rotation.copy(rest.rightWrist);
+          if (bones.leftWrist && rest.leftWrist) bones.leftWrist.rotation.copy(rest.leftWrist);
+          if (bones.leftUpperArm && rest.leftUpperArm) bones.leftUpperArm.rotation.copy(rest.leftUpperArm);
+        }
       }
     };
     if (reloading) frame = requestAnimationFrame(animateReload);
