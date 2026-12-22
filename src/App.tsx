@@ -68,18 +68,23 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   aimControlModeRef.current = aimControlMode;
   const [zombiesReady, setZombiesReady] = useState(false);
   useEffect(() => {
+    if (mode !== "survival") {
+      setZombiesReady(true);
+      return;
+    }
     let active = true;
+    setZombiesReady(false);
     void Promise.all([loadZombies(), loadDrone()]).then(() => {
       if (active) setZombiesReady(true);
     }).catch(error => {
-      console.error("[realstrike] required match assets failed", error);
+      console.error("[realstrike] required survival assets failed", error);
       if (active) {
         setZombiesReady(false);
-        setMessage("MATCH BLOCKED — REQUIRED ZOMBIE MODELS FAILED TO LOAD. RELOAD AFTER CHECKING YOUR CONNECTION.");
+        setMessage("SURVIVAL BLOCKED — REQUIRED ZOMBIE MODELS FAILED TO LOAD. RELOAD AFTER CHECKING YOUR CONNECTION.");
       }
     });
     return () => { active = false; };
-  }, []);
+  }, [mode]);
   const aimModeRef = useRef(false);
   aimModeRef.current = aimMode;
   const magazines = useRef<Partial<Record<Weapon, number>>>({});
@@ -285,8 +290,11 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     });
     targets.current = [];
     targetCountRef.current = count;
+    // Survival waves must never silently fall back to primitive placeholders
+    // when the authored zombie GLBs have not finished loading.
+    if (mode === "survival" && !zombiesReady) return;
 
-    const mat = (color: number, roughness = 0.82, metalness = 0) =>
+    const mat = (color: number, roughness = 0.82, metalness = 0)
       new THREE.MeshStandardMaterial({ color, roughness, metalness });
     const box = (parent: THREE.Object3D, size: [number, number, number], material: THREE.Material,
       pos: [number, number, number]) => {
@@ -445,7 +453,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       scene.add(g);
       targets.current.push(g);
     }
-  }, [mode]);
+  }, [mode, zombiesReady]);
   spawnTargetsRef.current = spawnTargets;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
