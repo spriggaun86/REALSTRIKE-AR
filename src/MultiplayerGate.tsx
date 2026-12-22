@@ -3,7 +3,7 @@ import type { Session, RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { Game } from "./App";
 
-type Room = { id: string; room_code: string; mode: "survival" | "battle_royale"; status: string; host_user_id: string; max_players: number };
+type Room = { id: string; room_code: string; mode: "survival" | "battle_royale" | "duel"; status: string; host_user_id: string; max_players: number };
 type Leader = { username: string; total_kills: number };
 const shell: CSSProperties = { minHeight: "100dvh", background: "#080d12", color: "#eef4f6", display: "grid", placeItems: "center", padding: 18, fontFamily: "Arial, sans-serif" };
 const panel: CSSProperties = { width: "min(100%, 480px)", background: "linear-gradient(145deg,#17232c,#0c131a)", border: "1px solid #30414d", borderRadius: 18, padding: 22, boxSizing: "border-box", boxShadow: "0 18px 60px #0009" };
@@ -14,7 +14,7 @@ export default function MultiplayerGate() {
   const [session, setSession] = useState<Session | null>(null);
   const [username, setUsername] = useState("");
   const [usernameInput, setUsernameInput] = useState("");
-  const [mode, setMode] = useState<"survival" | "battle_royale">("survival");
+  const [mode, setMode] = useState<"survival" | "battle_royale" | "duel">("duel");
   const [room, setRoom] = useState<Room | null>(null);
   const [online, setOnline] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -125,7 +125,7 @@ export default function MultiplayerGate() {
       const bytes = crypto.getRandomValues(new Uint8Array(6));
       const roomCode = Array.from(bytes, n => alphabet[n % alphabet.length]).join("");
       const { data, error } = await supabase.from("game_rooms").insert({
-        room_code: roomCode, mode, host_user_id: session.user.id, max_players: 8
+        room_code: roomCode, mode, host_user_id: session.user.id, max_players: mode === "duel" ? 2 : 8
       }).select("id,room_code,mode,status,host_user_id,max_players").single();
       if (error || !data) {
         setNotice("ROOM CREATION FAILED" + (error?.code ? " [" + error.code + "]" : "") + ": " + (error?.message ?? "No room was returned."));
@@ -185,11 +185,11 @@ export default function MultiplayerGate() {
   if (room) return <main style={shell}><section style={panel}>
     <div style={{ color: "#e34a52", fontWeight: 900, letterSpacing: 3 }}>REALSTRIKE AR</div>
     <h1 style={{ marginBottom: 5 }}>ONLINE LOBBY</h1>
-    <p style={{ color: "#a8bac5" }}>{room.mode === "survival" ? "SURVIVAL CO-OP" : "BATTLE ROYALE"} · {username}</p>
+    <p style={{ color: "#a8bac5" }}>{room.mode === "duel" ? "1V1 DUEL" : room.mode === "survival" ? "SURVIVAL CO-OP" : "BATTLE ROYALE"} · {username}</p>
     <div style={{ fontSize: 34, letterSpacing: 8, fontWeight: 900, textAlign: "center", padding: 18, background: "#070c11", borderRadius: 12 }}>{room.room_code}</div>
     <p style={{ textAlign: "center", color: "#c5d4db" }}>{online} PLAYER{online === 1 ? "" : "S"} CONNECTED</p>
-    <p style={{ color: "#91a4af", fontSize: 12, lineHeight: 1.6 }}>Lobby presence is live. Shared AR positioning and synchronized combat are still being integrated.</p>
-    <button style={action} disabled={busy} onClick={() => setLaunched(true)}>ENTER 3D RANGE</button>
+    <p style={{ color: "#91a4af", fontSize: 12, lineHeight: 1.6 }}>1v1 room capacity is enforced by the database. Both players must be connected before the duel can launch. Live player movement and authoritative hit registration are still being integrated.</p>
+    <button style={action} disabled={busy || (room.mode === "duel" && online !== 2)} onClick={() => setLaunched(true)}>{room.mode === "duel" ? (online === 2 ? "ENTER 1V1 TEST RANGE" : "WAITING FOR OPPONENT") : "ENTER 3D RANGE"}</button>
     <button style={{ ...action, background: "#293842" }} disabled={busy} onClick={() => void leaveRoom()}>LEAVE ROOM</button>
   </section></main>;
 
@@ -211,7 +211,7 @@ export default function MultiplayerGate() {
       </div>
       <label style={{ fontSize: 12, color: "#bdcbd2" }}>MATCH MODE</label>
       <select style={field} value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
-        <option value="survival">SURVIVAL CO-OP</option>
+        <option value="duel">1V1 DUEL — 2 PLAYERS</option><option value="survival">SURVIVAL CO-OP</option>
         <option value="battle_royale">BATTLE ROYALE</option>
       </select>
       <button style={action} disabled={busy} onClick={() => void createRoom()}>{busy ? "CREATING..." : "CREATE ONLINE ROOM"}</button>
@@ -231,6 +231,6 @@ export default function MultiplayerGate() {
       </div>) : <p style={{ color: "#8497a0", fontSize: 12 }}>No players ranked yet. Be the first on the board.</p>}
     </section>
     <p style={{ color: "#e6a7a7", fontSize: 11, minHeight: 28, lineHeight: 1.5 }}>{notice}</p>
-    <p style={{ color: "#738793", fontSize: 10, lineHeight: 1.5 }}>Player profiles and leaderboard are synced through Supabase. Current combat is still a test simulation.</p>
+    <p style={{ color: "#738793", fontSize: 10, lineHeight: 1.5 }}>Player profiles, leaderboard and room membership are synced through Supabase. 1v1 matchmaking rooms are being added; live PvP combat is not yet release-ready.</p>
   </section></main>;
 }
