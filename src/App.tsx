@@ -9,7 +9,7 @@ import { CameraPreview } from "@capacitor-community/camera-preview";
 import { NativeAR } from "./nativeAR";
 
 type Mode = "survival" | "battle";
-type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; nextAttackAt?: number; deathStartedAt?: number; deathDuration?: number; hitUntil?: number; deathDirection?: number; groundY?: number; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
+type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; nextAttackAt?: number; deathStartedAt?: number; deathDuration?: number; attackDuration?: number; attackAnimationUntil?: number; hitUntil?: number; deathDirection?: number; groundY?: number; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
 type DamageArrow = { left: number; top: number; angle: number };
 
 function markTargetDead(target: Target) {
@@ -747,6 +747,11 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       if (!attacker) return;
 
       attacker.userData.nextAttackAt = now + (attacker.userData.kind === "DRONE" ? 1.2 : 1.45);
+      if (attacker.userData.kind === "ZOMBIE") {
+        const punchDuration = Number(attacker.userData.attackDuration) || 0.65;
+        attacker.userData.attackAnimationUntil = now + Math.min(0.9, Math.max(0.35, punchDuration));
+        setZombieMotion(attacker, "attack");
+      }
       playerHitCooldown.current = now + 0.82;
       const worldPos = attacker.position.clone();
       worldPos.y += attacker.userData.kind === "DRONE" ? 1.2 : 1.4;
