@@ -8,7 +8,7 @@ import { Capacitor } from "@capacitor/core";
 import { NativeAR } from "./nativeAR";
 
 type Mode = "survival" | "battle";
-type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; nextAttackAt?: number; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
+type Target = THREE.Group & { userData: { hp: number; maxHp: number; dead: boolean; kind: string; nextAttackAt?: number; deathStartedAt?: number; deathDirection?: number; groundY?: number; limbs?: THREE.Group[]; healthFill?: THREE.Mesh } };
 type DamageArrow = { left: number; top: number; angle: number };
 
 
@@ -85,7 +85,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       }
       if (target.userData.hp <= 0) {
         target.userData.dead = true;
-        target.visible = false;
+        target.userData.deathStartedAt = performance.now() / 1000;
         if (targets.current.every(enemy => enemy.userData.dead)) setWave(value => value + 1);
       }
     };
@@ -146,7 +146,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const rival = mode === "battle";
       const kind = rival ? "RIVAL" : drone ? "DRONE" : "ZOMBIE";
       const maxHp = drone ? 120 : rival ? 110 : 100;
-      g.userData = { hp: maxHp, maxHp, dead: false, kind, nextAttackAt: 0 };
+      g.userData = { hp: maxHp, maxHp, dead: false, kind, nextAttackAt: 0, deathDirection: index % 2 === 0 ? -1 : 1 };
 
       if (drone && addDrone(g)) {
         // modelled drone added
@@ -428,7 +428,16 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         avatar.position.z = THREE.MathUtils.damp(avatar.position.z, avatar.userData.targetZ ?? 6, 7, delta);
       });
       targets.current.forEach((target, index) => {
-        if (target.userData.dead) return;
+        if (target.userData.dead) {
+          const elapsed = Math.max(0, now - (target.userData.deathStartedAt ?? now));
+          const groundY = target.userData.groundY ?? 0;
+          target.rotation.z = (target.userData.deathDirection ?? 1) * Math.min(1.35, elapsed * 2.7);
+          target.position.y = groundY - Math.min(0.52, elapsed * 0.62);
+          const collapse = Math.max(0.01, 1 - Math.max(0, elapsed - 0.28) * 0.9);
+          target.scale.setScalar(collapse);
+          if (elapsed >= 1.35) target.visible = false;
+          return;
+        }
         (target.userData.mixer as THREE.AnimationMixer | undefined)?.update(delta);
         const motion = stepEnemyAI(target, camera.position, delta, now, index);
         if (target.userData.kind !== "DRONE") {
@@ -858,7 +867,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         if (channel && mode === "survival") void channel.send({ type: "broadcast", event: "pve_hit", payload: { targetIndex: targets.current.indexOf(other), damage: 80, playerId } });
         if (other.userData.hp <= 0) {
           other.userData.dead = true;
-          other.visible = false;
+          other.userData.deathStartedAt = performance.now() / 1000;
           setScore(s => s + 100);
           setKills(k => k + 1);
           onKill?.(other.userData.kind);
@@ -878,7 +887,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     }
     if (target.userData.hp <= 0) {
       target.userData.dead = true;
-      target.visible = false;
+      target.userData.deathStartedAt = performance.now() / 1000;
       setScore(s => s + (target.userData.kind === "DRONE" ? 150 : target.userData.kind === "RIVAL" ? 200 : 100));
       setKills(k => k + 1);
       onKill?.(target.userData.kind);
@@ -959,7 +968,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           }
           if (target.userData.hp <= 0) {
             target.userData.dead = true;
-            target.visible = false;
+            target.userData.deathStartedAt = performance.now() / 1000;
             setScore(value => value + (target.userData.kind === "DRONE" ? 150 : target.userData.kind === "RIVAL" ? 200 : 100));
             setKills(value => value + 1);
             onKill?.(target.userData.kind);
