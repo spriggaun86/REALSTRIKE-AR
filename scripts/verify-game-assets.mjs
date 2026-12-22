@@ -12,26 +12,48 @@ function readGlb(buffer, file) {
   return JSON.parse(buffer.toString("utf8", 20, 20 + jsonLength).trim());
 }
 
-async function inspect(file, requiredAnimations = [], minimumBytes = 1024) {
+function triangleCount(gltf) {
+  let total = 0;
+  for (const mesh of gltf.meshes ?? []) {
+    for (const primitive of mesh.primitives ?? []) {
+      if (primitive.mode !== undefined && primitive.mode !== 4) continue;
+      const accessorIndex = primitive.indices ?? primitive.attributes?.POSITION;
+      const accessor = gltf.accessors?.[accessorIndex];
+      if (accessor) total += Math.floor(accessor.count / 3);
+    }
+  }
+  return total;
+}
+
+async function inspect(file, requiredAnimations = [], minimumBytes = 1024, quality = {}) {
   const info = await stat(file).catch(() => null);
   if (!info || info.size < minimumBytes) {
     throw new Error(`Required game asset is missing, outdated or too small: ${file} (minimum ${minimumBytes} bytes)`);
   }
   const gltf = readGlb(await readFile(file), file);
   const animations = (gltf.animations ?? []).map(animation => animation.name ?? "");
+  const triangles = triangleCount(gltf);
+  const materials = (gltf.materials ?? []).length;
+  const meshCount = (gltf.meshes ?? []).length;
+  if (triangles < (quality.minimumTriangles ?? 0)) {
+    throw new Error("Model detail regression in " + file + ": " + triangles + " triangles");
+  }
+  if (materials < (quality.minimumMaterials ?? 0) || meshCount < (quality.minimumMeshes ?? 0)) {
+    throw new Error("Model structure regression in " + file + ": " + meshCount + " meshes, " + materials + " materials");
+  }
   for (const pattern of requiredAnimations) {
     if (!animations.some(name => pattern.test(name))) {
       throw new Error(`Missing animation ${pattern} in ${file}. Found: ${animations.join(", ")}`);
     }
   }
-  console.log(`[assets] OK ${file} (${(info.size / 1024).toFixed(0)} KB, ${animations.length} clips)`);
+  console.log(`[assets] OK ${file} (${(info.size / 1024).toFixed(0)} KB, ${triangles.toLocaleString()} triangles, ${meshCount} meshes, ${materials} materials, ${animations.length} clips)`);
 }
 
 await inspect("public/models/zombies/zombie-male.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
 await inspect("public/models/zombies/zombie-female.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
 await inspect("public/models/drone.glb", [/^idle$/i, /^attack$/i, /^hit$/i]);
 await inspect("public/models/arms/arms.glb");
-await inspect("public/models/guns/pistol.glb", [/slide-open/i, /magazine-open/i], 600000);
-await inspect("public/models/guns/machinegun.glb", [/magazine-open/i, /charge-open/i], 1000000);
-await inspect("public/models/guns/sniper.glb", [/bolt-open/i, /magazine-open/i, /bipod-open/i], 1500000);
+await inspect("public/models/guns/pistol.glb", [/slide-open/i, /magazine-open/i], 600000, { minimumTriangles: 25000, minimumMaterials: 5, minimumMeshes: 5 });
+await inspect("public/models/guns/machinegun.glb", [/magazine-open/i, /charge-open/i], 1000000, { minimumTriangles: 35000, minimumMaterials: 6, minimumMeshes: 8 });
+await inspect("public/models/guns/sniper.glb", [/bolt-open/i, /magazine-open/i, /bipod-open/i], 1500000, { minimumTriangles: 65000, minimumMaterials: 6, minimumMeshes: 10 });
 console.log("[assets] Required animated zombies, drone, arm rig and detailed animated weapon models verified.");
