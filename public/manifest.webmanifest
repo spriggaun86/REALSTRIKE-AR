@@ -1,0 +1,14 @@
+{
+  "name": "REALSTRIKE AR",
+  "short_name": "REALSTRIKE",
+  "description": "A full-screen mobile augmented-reality shooter.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#080d13",
+  "theme_color": "#080d13",
+  "icons": [
+    { "src": "./favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
