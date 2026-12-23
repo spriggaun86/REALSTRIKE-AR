@@ -3,6 +3,9 @@ import ReactDOM from "react-dom/client";
 import Landing from "./Landing";
 import MultiplayerGate from "./MultiplayerGate";
 import "./style.css";
+import { initializeLiveUpdates } from "./liveUpdates";
+
+void initializeLiveUpdates();
 const isNativeApp = window.location.protocol === "capacitor:" || window.location.hostname === "localhost";
 
 if (!isNativeApp && "serviceWorker" in navigator) {
