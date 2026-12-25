@@ -1,5 +1,18 @@
 # REALSTRIKE AR
 
+[![Build](https://github.com/spriggaun86/REALSTRIKE-AR/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/spriggaun86/REALSTRIKE-AR/actions/workflows/ci.yml)
+[![Android APK](https://github.com/spriggaun86/REALSTRIKE-AR/actions/workflows/android-apk.yml/badge.svg?branch=main)](https://github.com/spriggaun86/REALSTRIKE-AR/actions/workflows/android-apk.yml)
+[![Latest Release](https://img.shields.io/github/v/release/spriggaun86/REALSTRIKE-AR)](https://github.com/spriggaun86/REALSTRIKE-AR/releases/latest)
+[![GitHub Stars](https://img.shields.io/github/stars/spriggaun86/REALSTRIKE-AR?style=social)](https://github.com/spriggaun86/REALSTRIKE-AR/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/spriggaun86/REALSTRIKE-AR?style=social)](https://github.com/spriggaun86/REALSTRIKE-AR/forks)
+[![Open Issues](https://img.shields.io/github/issues/spriggaun86/REALSTRIKE-AR)](https://github.com/spriggaun86/REALSTRIKE-AR/issues)
+[![Open Pull Requests](https://img.shields.io/github/issues-pr/spriggaun86/REALSTRIKE-AR)](https://github.com/spriggaun86/REALSTRIKE-AR/pulls)
+[![Contributors](https://img.shields.io/github/contributors/spriggaun86/REALSTRIKE-AR)](https://github.com/spriggaun86/REALSTRIKE-AR/graphs/contributors)
+[![Last Commit](https://img.shields.io/github/last-commit/spriggaun86/REALSTRIKE-AR/main)](https://github.com/spriggaun86/REALSTRIKE-AR/commits/main)
+[![Top Language](https://img.shields.io/github/languages/top/spriggaun86/REALSTRIKE-AR)](https://github.com/spriggaun86/REALSTRIKE-AR)
+[![Repository Size](https://img.shields.io/github/repo-size/spriggaun86/REALSTRIKE-AR)](https://github.com/spriggaun86/REALSTRIKE-AR)
+[![Discussions](https://img.shields.io/badge/GitHub-Discussions-blue?logo=github)](https://github.com/spriggaun86/REALSTRIKE-AR/discussions)
+
 A lightweight, landscape-first mobile shooter prototype built with React, TypeScript and Three.js. Current prototype revision: 0.3.
 
 ## Current playable slice
