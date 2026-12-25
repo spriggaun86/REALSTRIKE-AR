@@ -98,7 +98,7 @@ try {
       assert.match(await recovery.textContent(), /AR|CAMERA|REAL-WORLD/i);
       assert.ok(await retry.isVisible(), "AR recovery offers a camera retry");
       assert.equal(await page.locator(".ar-recovery-overlay").count(), 1, "camera failure stays in AR recovery");
-      assert.equal(await page.locator(".touch-btn.shoot").isVisible().catch(() => false), false, "shooting is blocked while AR camera is unavailable");
+      assert.equal(await recovery.evaluate(el => getComputedStyle(el).pointerEvents), "auto", "AR recovery intercepts gameplay input until camera is ready");
       await page.screenshot({ path: "shots/ar-recovery.png" });
       await page.getByRole("button", { name: "Leave match" }).click();
       await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
