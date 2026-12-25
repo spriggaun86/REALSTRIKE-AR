@@ -582,7 +582,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       remotePlayers.current.forEach(avatar => {
         avatar.position.x = THREE.MathUtils.damp(avatar.position.x, avatar.userData.targetX ?? 0, 7, delta);
         avatar.position.z = THREE.MathUtils.damp(avatar.position.z, avatar.userData.targetZ ?? 6, 7, delta);
-        walkSoldier(avatar, now);
+        walkSoldier(avatar, delta);
       });
       targets.current.forEach((target, index) => {
         const mixer = target.userData.mixer as THREE.AnimationMixer | undefined;
