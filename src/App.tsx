@@ -198,7 +198,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         const victim = remotePlayers.current.get(payload.victimId);
         if (victim) {
           if (victim.visible) {
-            victim.visible = false;            setRemoteAliveCount(value => Math.max(0, value - 1));
+            victim.visible = false;
+            setRemoteAliveCount(value => Math.max(0, value - 1));
           }
         } else {
           setRemoteAliveCount(value => Math.max(0, value - 1));
@@ -400,6 +401,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         setMessage("RIGGED ZOMBIE ASSET NOT READY — MATCH CANNOT START");
         continue;
       }
+
       // Visible in-world health bar above each enemy; excluded from hit testing.
       const healthRoot = new THREE.Group();
       healthRoot.position.set(0, drone ? 1.95 : 2.38, 0);
@@ -482,8 +484,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
     keyLight.position.set(-3, 6, 4);
     scene.add(keyLight);
-    // The camera must remain in the scene for the first-person hands and weapon rig.
+    // Keep the first-person camera in the scene; no synthetic floor or grid.
     scene.add(camera);
+
     spawnTargetsRef.current?.(scene, mode === "survival" ? Math.min(5 + (playerCount - 1) * 2, enemyLimit) : 0);
     ammoPickups.current = [];
 
@@ -559,7 +562,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
             bones.rightUpperArm.rotation.z = rest.rightUpperArm.z - blend * 0.12;
           }
           if (bones.leftUpperArm && rest.leftUpperArm) {
-            bones.leftUpperArm.rotation.x = rest.leftUpperArm.x - blend * 0.2 - weaponRecoil.current * 0.35;            bones.leftUpperArm.rotation.y = rest.leftUpperArm.y - blend * 0.06;
+            bones.leftUpperArm.rotation.x = rest.leftUpperArm.x - blend * 0.2 - weaponRecoil.current * 0.35;
+            bones.leftUpperArm.rotation.y = rest.leftUpperArm.y - blend * 0.06;
             bones.leftUpperArm.rotation.z = rest.leftUpperArm.z + blend * 0.14;
           }
           if (bones.rightWrist && rest.rightWrist) {
@@ -757,7 +761,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   useEffect(() => {
     // Lock the wave roster when a wave starts. Rebuilding the whole enemy set
     // on every presence change silently healed every enemy mid-wave.
-    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, enemyLimit) : 0);  }, [mode, wave, spawnTargets, zombiesReady, enemyLimit]);
+    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, enemyLimit) : 0);
+  }, [mode, wave, spawnTargets, zombiesReady, enemyLimit]);
 
   useEffect(() => {
     if (reloadTimer.current !== null) {
@@ -956,7 +961,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (camera) {
       camera.matrixAutoUpdate = true;
       camera.position.set(0, 1.55, 6);
-      camera.rotation.set(0, 0, 0);      camera.fov = 65;
+      camera.rotation.set(0, 0, 0);
+      camera.fov = 65;
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld(true);
       delete camera.userData.arProjection;
@@ -1161,7 +1167,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           key: performance.now()
         });
         if (hitNumberTimer.current !== null) window.clearTimeout(hitNumberTimer.current);
-        hitNumberTimer.current = window.setTimeout(() => setHitNumber(null), 850);      }
+        hitNumberTimer.current = window.setTimeout(() => setHitNumber(null), 850);
+      }
     }
     if (stats.blast) {
       for (const other of targets.current) {
