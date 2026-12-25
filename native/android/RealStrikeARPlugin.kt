@@ -130,12 +130,10 @@ class RealStrikeARPlugin : Plugin() {
                     config.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
                     config.updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
                     config.focusMode = Config.FocusMode.AUTO
-                    config.lightEstimationMode = Config.LightEstimationMode.ENVIRONMENTAL_HDR
-                    if (session.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) {
-                        config.depthMode = Config.DepthMode.AUTOMATIC
-                    } else {
-                        config.depthMode = Config.DepthMode.DISABLED
-                    }
+                    // The game draws its own lighting and never uses depth, so skip
+                    // both: they cost frame time and heat on mid-range phones.
+                    config.lightEstimationMode = Config.LightEstimationMode.DISABLED
+                    config.depthMode = Config.DepthMode.DISABLED
                 }
                 scene.onSessionUpdated = { _, frame ->
                     val camera = frame.camera
