@@ -105,6 +105,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const [explosion, setExplosion] = useState(false);
   const [weapon, setWeapon] = useState<Weapon>(loadout[0]);
   const [cameraOn, setCameraOn] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(autoCamera);
+  const startingCamera = useRef(false);
   const [arCameraError, setArCameraError] = useState(false);
   const [hp, setHp] = useState(100);
   const hpRef = useRef(100);
@@ -562,7 +564,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const frameInterval = 1000 / (lowPowerDevice ? 30 : 45);
     const animate = (timestamp: number) => {
       frame = requestAnimationFrame(animate);
-      if (timestamp - lastRender < frameInterval) return;
+      if (timestamp - lastRender < frameInterval - 4) return;
       const delta = Math.min((timestamp - (lastRender || timestamp - 16.67)) / 1000, 0.05);
       lastRender = timestamp;
       const now = timestamp * 0.001;
@@ -1052,6 +1054,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   }
 
   async function enableCamera() {
+    if (startingCamera.current) return;
+    startingCamera.current = true;
+    setCameraStarting(true);
+    try { await startCamera(); }
+    finally { startingCamera.current = false; setCameraStarting(false); }
+  }
+
+  async function startCamera() {
     setArCameraError(false);
     setMessage("STARTING AR CAMERA — KEEP THE PHONE STEADY");
     try {
@@ -1432,7 +1442,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     // AR is mandatory. Retry camera startup when unavailable; never switch to a 3D range.
     if (!cameraOn) await enableCamera();
   }
-  return <main data-survival-assets={zombiesReady ? "ready" : "loading"} className={cameraOn && Capacitor.isNativePlatform() ? "app match-app native-camera-live" : "app match-app"}>
+  return <main data-survival-assets={zombiesReady ? "ready" : "loading"} className={(cameraOn || cameraStarting) && Capacitor.isNativePlatform() ? "app match-app native-camera-live" : "app match-app"}>
     <header className="match-header">
       <div className="brand"><span className="mark">R</span><div><b>REALSTRIKE</b><small>TACTICAL OPERATIONS</small></div></div>
       <div className="match-top-right">{onExit && <button className="match-menu" aria-label="Leave match" onClick={onExit}>✕</button>}</div>
@@ -1440,7 +1450,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     <section className="arena match-arena">
       <video ref={video} autoPlay playsInline muted className={cameraOn ? "camera live" : "camera"} />
       <div ref={mount} className="three-view" />
-      {!cameraOn && <div className="ar-recovery-overlay" role="status" style={{ position: "absolute", inset: 0, zIndex: 10, display: "grid", placeItems: "center", padding: 24, background: "linear-gradient(180deg,rgba(3,8,13,.68),rgba(3,8,13,.9))", color: "#f2f5f5", textAlign: "center" }}><div style={{ maxWidth: 360, padding: 22, border: "1px solid rgba(225,190,98,.5)", background: "rgba(7,16,24,.94)", boxShadow: "0 12px 40px #0009" }}><div style={{ color: "#e7c15b", fontSize: 11, fontWeight: 900, letterSpacing: 2 }}>REALSTRIKE · AR SYSTEM</div><h2 style={{ margin: "12px 0 8px", fontSize: 21, letterSpacing: 1 }}>REAL-WORLD AR PAUSED</h2><p style={{ margin: "0 0 16px", color: "#c0cbd0", fontSize: 13, lineHeight: 1.6 }}>{arCameraError ? "The camera or AR tracking could not start. Allow camera permission, then retry. Your match stays in AR mode." : "Enable the camera to place enemies in your real surroundings. The match will not switch to a fake 3D range."}</p><button onClick={toggleCamera} style={{ padding: "12px 18px", border: "1px solid #e7c15b", background: "#352b17", color: "#ffe39a", fontWeight: 900, letterSpacing: 1 }}>RETRY AR CAMERA</button></div></div>}
+      {!cameraOn && cameraStarting && <div className="camera-starting" role="status">STARTING CAMERA · POINT AT THE FLOOR AND MOVE SLOWLY</div>}
+      {!cameraOn && !cameraStarting && <div className="ar-recovery-overlay" role="status" style={{ position: "absolute", inset: 0, zIndex: 10, display: "grid", placeItems: "center", padding: 24, background: "linear-gradient(180deg,rgba(3,8,13,.68),rgba(3,8,13,.9))", color: "#f2f5f5", textAlign: "center" }}><div style={{ maxWidth: 360, padding: 22, border: "1px solid rgba(225,190,98,.5)", background: "rgba(7,16,24,.94)", boxShadow: "0 12px 40px #0009" }}><div style={{ color: "#e7c15b", fontSize: 11, fontWeight: 900, letterSpacing: 2 }}>REALSTRIKE · AR SYSTEM</div><h2 style={{ margin: "12px 0 8px", fontSize: 21, letterSpacing: 1 }}>REAL-WORLD AR PAUSED</h2><p style={{ margin: "0 0 16px", color: "#c0cbd0", fontSize: 13, lineHeight: 1.6 }}>{arCameraError ? "The camera or AR tracking could not start. Allow camera permission, then retry. Your match stays in AR mode." : "Enable the camera to place enemies in your real surroundings. The match will not switch to a fake 3D range."}</p><button onClick={toggleCamera} style={{ padding: "12px 18px", border: "1px solid #e7c15b", background: "#352b17", color: "#ffe39a", fontWeight: 900, letterSpacing: 1 }}>RETRY AR CAMERA</button></div></div>}
       <div className="match-label"><b>{mode === "survival" ? "SURVIVAL OPS" : "BATTLE ROYALE"}</b><span>SECTOR 07</span></div>
       <div className="top-hud">
         <div className="health"><small>PLAYER HEALTH</small><strong>{hp} HP</strong><div className="bar"><span style={{ width: hp + "%" }} /></div></div>

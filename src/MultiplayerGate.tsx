@@ -314,7 +314,7 @@ export default function MultiplayerGate() {
 
   if (launched && room && loadout) return <>
     <Suspense fallback={<main className="rs-screen" role="status"><div className="rs-logo">REAL<b>STRIKE</b></div><p>LOADING 3D GAME ENGINE…</p></main>}>
-      <Game loadout={loadout} playerCount={room.max_players} channel={gameChannel} playerId={session?.user.id ?? ""} initialMode={room.mode === "duel" ? "battle" : "survival"} modeLocked onKill={() => void recordKill()} onExit={() => void leaveRoom()} />
+      <Game autoCamera loadout={loadout} playerCount={room.max_players} channel={gameChannel} playerId={session?.user.id ?? ""} initialMode={room.mode === "duel" ? "battle" : "survival"} modeLocked onKill={() => void recordKill()} onExit={() => void leaveRoom()} />
     </Suspense>
     {room.max_players > 1 && <div className="rs-room-badge">ROOM {room.room_code} · {online} CONNECTED</div>}
   </>;
