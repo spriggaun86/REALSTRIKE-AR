@@ -92,22 +92,38 @@ export function muzzlePosition(view: THREE.Object3D, camera: THREE.Camera) {
   return bounds.getCenter(new THREE.Vector3()).addScaledVector(forward, reach);
 }
 
-/** Muzzle flash, glowing bolt, ejected casing and impact sparks for one shot. */
+export const TRACER = { own: 0xffc266, squad: 0x5dffb0, enemy: 0xff3b30 };
+
+/** A tracer round: hot white core inside a coloured glow, flying from muzzle to impact. */
+export function tracer(scene: THREE.Scene, from: THREE.Vector3, to: THREE.Vector3, color: number) {
+  const path = to.clone().sub(from);
+  const length = path.length();
+  if (length < 0.05) return;
+  const direction = path.normalize();
+  const streak = Math.min(2.4, length);
+  const layers = [{ radius: 0.006, color: 0xffffff, opacity: 1 }, { radius: 0.022, color, opacity: 0.6 }].map(layer => {
+    const geometry = new THREE.CylinderGeometry(layer.radius, layer.radius * 0.35, streak, 8, 1, true);
+    const material = new THREE.MeshBasicMaterial({ color: layer.color, transparent: true, opacity: layer.opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+    scene.add(mesh);
+    return { mesh, geometry, material, opacity: layer.opacity };
+  });
+  const place = (p: number) => layers.forEach(({ mesh, material, opacity }) => {
+    mesh.position.copy(from).addScaledVector(direction, streak / 2 + (length - streak) * p);
+    material.opacity = opacity * (1 - p * 0.35);
+  });
+  place(0);
+  animate(Math.min(220, 70 + length * 6), place, () => layers.forEach(({ mesh, geometry, material }) => {
+    scene.remove(mesh); geometry.dispose(); material.dispose();
+  }));
+}
+
+/** Muzzle flash, tracer, ejected casing and impact sparks for one shot. */
 export function shotEffects(scene: THREE.Scene, camera: THREE.Camera, muzzle: THREE.Vector3, end: THREE.Vector3, hit: boolean) {
   flare(scene, muzzle, 0.13, 70);
 
-  const path = end.clone().sub(muzzle);
-  const length = path.length();
-  const direction = path.normalize();
-  const boltLength = Math.min(1.6, length);
-  const geometry = new THREE.CylinderGeometry(0.008, 0.008, boltLength, 6, 1, true);
-  const material = new THREE.MeshBasicMaterial({ color: 0xffc266, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-  const bolt = new THREE.Mesh(geometry, material);
-  bolt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
-  const place = (p: number) => bolt.position.copy(muzzle).addScaledVector(direction, boltLength / 2 + (length - boltLength) * p);
-  place(0);
-  scene.add(bolt);
-  animate(90, p => { place(p); material.opacity = 1 - p * 0.5; }, () => { scene.remove(bolt); geometry.dispose(); material.dispose(); });
+  tracer(scene, muzzle, end, TRACER.own);
 
   const brassGeometry = new THREE.CylinderGeometry(0.007, 0.007, 0.03, 8);
   const brassMaterial = new THREE.MeshStandardMaterial({ color: 0xd6a84b, metalness: 1, roughness: 0.25 });
