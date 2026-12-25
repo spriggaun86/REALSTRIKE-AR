@@ -330,29 +330,34 @@ export default function MultiplayerGate() {
       <h1>ENTER THE ARENA</h1>
       <input value={usernameInput} onChange={e => setUsernameInput(e.target.value)} placeholder="e.g. ShadowRift" aria-label="Player username" maxLength={16} autoCapitalize="none" autoCorrect="off" />
       <button type="submit" className="rs-btn" disabled={busy}>{busy ? "CONNECTING..." : "ENTER THE FIELD"}</button>
-    </form> : <div className="rs-hub">
-      <button className="rs-card solo" disabled={busy} onClick={() => void createRoom("survival", 1)}>
-        <span>SURVIVAL</span><strong>SOLO</strong><em>Zombies and drones</em><i>PLAY ▶</i>
-      </button>
-      <div className="rs-card squad">
-        <span>CO-OP</span><strong>SQUAD</strong>
-        <div className="rs-row">{[2, 3, 4].map(n => <button key={n} className={squadSize === n ? "rs-chip on" : "rs-chip"} onClick={() => setSquadSize(n)}>{n}P</button>)}</div>
-        <button className="rs-btn" disabled={busy} onClick={() => void createRoom("survival", squadSize)}>CREATE SQUAD</button>
-        <form className="rs-row" onSubmit={joinRoom}>
-          <input value={code} onChange={e => setCode(e.target.value.toUpperCase().slice(0, 6))} placeholder="CODE" aria-label="Room code" maxLength={6} />
+    </form> : <div className="rs-hub rs-game-hub">
+      <section className="rs-card rs-mode-card rs-survival-mode">
+        <span>MODE 01 / CO-OP SURVIVAL</span><strong>SURVIVAL OPS</strong><em>Hold the line against escalating zombie and drone waves.</em>
+        <div className="rs-mode-meta"><b>ONLINE SQUAD</b><i /> <b>2–4 OPERATORS</b><i /> <b>WAVE SCORE</b></div>
+        <div className="rs-mode-footer">
+          <div className="rs-row rs-player-pick">{[2, 3, 4].map(n => <button key={n} className={squadSize === n ? "rs-chip on" : "rs-chip"} onClick={() => setSquadSize(n)}>{n} PLAYERS</button>)}</div>
+          <button className="rs-btn" disabled={busy} onClick={() => void createRoom("survival", squadSize)}>{busy ? "CONNECTING..." : "DEPLOY SQUAD  →"}</button>
+        </div>
+      </section>
+      <section className="rs-card rs-mode-card rs-battle-mode">
+        <span>MODE 02 / ONLINE PVP</span><strong>BATTLE ROYALE</strong><em>Build your squad. Enter the arena. Be the last team standing.</em>
+        <div className="rs-mode-meta"><b>LIVE MULTIPLAYER</b><i /> <b>2–4 OPERATORS</b><i /> <b>LAST TEAM ALIVE</b></div>
+        <div className="rs-mode-footer">
+          <div className="rs-row rs-player-pick">{[2, 3, 4].map(n => <button key={n} className={squadSize === n ? "rs-chip on" : "rs-chip"} onClick={() => setSquadSize(n)}>{n} PLAYERS</button>)}</div>
+          <button className="rs-btn" disabled={busy} onClick={() => void createRoom("duel", squadSize)}>{busy ? "CONNECTING..." : "FIND A MATCH  →"}</button>
+        </div>
+      </section>
+      <section className="rs-card rs-party-card">
+        <span>SQUAD ACCESS</span><strong>JOIN YOUR TEAM</strong><em>Have a room code? Enter it to join your squad.</em>
+        <form className="rs-row rs-join-form" onSubmit={joinRoom}>
+          <input value={code} onChange={e => setCode(e.target.value.toUpperCase().slice(0, 6))} placeholder="ENTER 6-DIGIT CODE" aria-label="Room code" maxLength={6} />
           <button className="rs-btn ghost" disabled={busy || code.length !== 6}>JOIN</button>
         </form>
-      </div>
-      <div className="rs-card squad battle-card">
-        <span>ONLINE PVP</span><strong>BATTLE ROYALE</strong>
-        <div className="rs-row">{[2, 3, 4].map(n => <button key={n} className={squadSize === n ? "rs-chip on" : "rs-chip"} onClick={() => setSquadSize(n)}>{n}P</button>)}</div>
-        <button className="rs-btn" disabled={busy} onClick={() => void createRoom("duel", squadSize)}>CREATE MATCH</button>
-        <em>Join a room code to fight nearby players.</em>
-      </div>
+      </section>
       <section className="rs-card board">
-        <div className="rs-row between"><span>TOP PLAYERS</span><button className="rs-chip" onClick={() => void refreshLeaderboard()}>↻</button></div>
-        <ol>{leaderboard.map((player, index) => <li key={player.username}><b>{index + 1}</b><span>{player.username}</span><strong>{Number(player.total_kills).toLocaleString()}</strong></li>)}</ol>
-        <em>Battle Royale rooms support 2–4 connected players.</em>
+        <div className="rs-row between"><span>GLOBAL TOP OPERATORS</span><button className="rs-chip" onClick={() => void refreshLeaderboard()}>↻</button></div>
+        <ol>{leaderboard.map((player, index) => <li key={player.username}><b>{String(index + 1).padStart(2,"0")}</b><span>{player.username}</span><strong>{Number(player.total_kills).toLocaleString()}</strong></li>)}</ol>
+        <em>Ranked by confirmed eliminations.</em>
       </section>
     </div>}
   </main>;
