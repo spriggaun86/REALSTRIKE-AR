@@ -1088,7 +1088,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     setMessage("STARTING AR CAMERA — KEEP THE PHONE STEADY");
     try {
       if (Capacitor.getPlatform() === "android") {
-        const capability = await NativeAR.isSupported().catch(() => ({ supported: false, backend: "unavailable" }));
+        const capability = await NativeAR.isSupported().catch(() => ({ supported: false, backend: "unavailable", targetCheck: false }));
         targetCheck.current = capability.targetCheck === true;
         if (!capability.supported) {
           await startCameraOverlayFallback();
