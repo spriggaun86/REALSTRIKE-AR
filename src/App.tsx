@@ -467,7 +467,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       renderer = new THREE.WebGLRenderer({ antialias: !lowPowerDevice, alpha: true, powerPreference: "low-power", stencil: false, depth: true, failIfMajorPerformanceCaveat: false });
     } catch (error) {
       console.error("[realstrike] WebGL renderer could not start", error);
-      setMessage("3D GRAPHICS UNAVAILABLE — RESTART THE APP AND CLOSE OTHER APPS");
+      setArCameraError(true);
+      setMessage("AR RENDERER UNAVAILABLE — CLOSE OTHER APPS AND RETRY");
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPowerDevice ? 1 : 1.25));
@@ -481,6 +482,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
     keyLight.position.set(-3, 6, 4);
     scene.add(keyLight);
+    // The camera must remain in the scene for the first-person hands and weapon rig.
+    scene.add(camera);
     spawnTargetsRef.current?.(scene, mode === "survival" ? Math.min(5 + (playerCount - 1) * 2, enemyLimit) : 0);
     ammoPickups.current = [];
 
@@ -492,24 +495,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const y = (event.clientY - rect.top) / rect.height;
       aim.current.set(x * 2 - 1, -(y * 2 - 1));
       setAimPoint({ x: x * 100, y: y * 100 });
-      const pickupRay = new THREE.Raycaster();
-      pickupRay.setFromCamera(aim.current, camera);
-      const pickupHits = pickupRay.intersectObjects(ammoPickups.current, true);
-      if (pickupHits.length) {
-        let hitObject: THREE.Object3D | null = pickupHits[0].object;
-        while (hitObject && !hitObject.userData.pickupRoot) hitObject = hitObject.parent;
-        const pickup = hitObject?.userData.pickupRoot as THREE.Group | undefined;
-        if (pickup && pickup.visible) {
-          pickup.visible = false;
-          setReserveAmmo(value => value + 18);
-          setMessage("AMMO CACHE COLLECTED — +18 RESERVE ROUNDS");
-          const respawnTimer = window.setTimeout(() => {
-            pickup.position.set((Math.random() - 0.5) * 8, 0.2, -2.2 - Math.random() * 8);
-            pickup.visible = true;
-          }, 9000);
-          pickupRespawnTimers.push(respawnTimer);
-        }
-      }
+
     };
     renderer.domElement.addEventListener("pointerdown", placeAim);
     let frame = 0;
@@ -589,7 +575,6 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         // after the arm pose changes, so it follows aiming and recoil as one rig.
         syncGunToHands(heldWeapon);
       }
-      ammoPickups.current.forEach((cache, index) => { if (cache.visible) { cache.rotation.y += 0.72 * delta; cache.position.y = 0.2 + Math.sin(now * 1.8 + index) * 0.035; } });
       remotePlayers.current.forEach(avatar => {
         avatar.position.x = THREE.MathUtils.damp(avatar.position.x, avatar.userData.targetX ?? 0, 7, delta);
         avatar.position.z = THREE.MathUtils.damp(avatar.position.z, avatar.userData.targetZ ?? 6, 7, delta);
