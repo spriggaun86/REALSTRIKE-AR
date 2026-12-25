@@ -105,6 +105,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const [explosion, setExplosion] = useState(false);
   const [weapon, setWeapon] = useState<Weapon>(loadout[0]);
   const [cameraOn, setCameraOn] = useState(false);
+  const [arCameraError, setArCameraError] = useState(false);
   const [hp, setHp] = useState(100);
   const hpRef = useRef(100);
   hpRef.current = hp;
@@ -197,8 +198,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         const victim = remotePlayers.current.get(payload.victimId);
         if (victim) {
           if (victim.visible) {
-            victim.visible = false;
-            setRemoteAliveCount(value => Math.max(0, value - 1));
+            victim.visible = false;            setRemoteAliveCount(value => Math.max(0, value - 1));
           }
         } else {
           setRemoteAliveCount(value => Math.max(0, value - 1));
@@ -294,6 +294,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     });
     targets.current = [];
     targetCountRef.current = count;
+    // REALSTRIKE is AR-only: never create enemies in a synthetic training range.
+    if (!cameraOn && !nativeCameraActive.current) return;
     // Survival waves must never silently fall back to primitive placeholders
     // when the authored zombie GLBs have not finished loading.
     if (mode === "survival" && !zombiesReady) return;
@@ -398,7 +400,6 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         setMessage("RIGGED ZOMBIE ASSET NOT READY — MATCH CANNOT START");
         continue;
       }
-
       // Visible in-world health bar above each enemy; excluded from hit testing.
       const healthRoot = new THREE.Group();
       healthRoot.position.set(0, drone ? 1.95 : 2.38, 0);
@@ -417,7 +418,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           o.userData.hitZone = "body";
         }
       });
-      if (nativeCameraActive.current && cameraRef.current) {
+      if ((nativeCameraActive.current || cameraOn) && cameraRef.current) {
         const camera = cameraRef.current;
         const base = arGroundPosition.current ?? new THREE.Vector3(camera.position.x, camera.position.y - 1.45, camera.position.z);
         const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -438,21 +439,21 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       scene.add(g);
       targets.current.push(g);
     }
-  }, [mode, zombiesReady, wave]);
+  }, [mode, zombiesReady, wave, cameraOn]);
   spawnTargetsRef.current = spawnTargets;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    scene.background = cameraOn ? null : new THREE.Color(0x101923);
+    // Keep the Three.js layer transparent at all times; no synthetic range backdrop.
+    scene.background = null;
   }, [cameraOn]);
   useEffect(() => {
     if (!mount.current) return;
     const scene = new THREE.Scene();
-    // Always render an opaque training environment until a camera feed is confirmed.
-    // This prevents a failed native AR/camera startup from leaving the WebView transparent.
-    scene.background = new THREE.Color(0x101923);
+    // AR-only renderer: transparent over the real camera preview, never a fake range.
+    scene.background = null;
     sceneRef.current = scene;
     const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 80);
     cameraRef.current = camera;
@@ -480,34 +481,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
     keyLight.position.set(-3, 6, 4);
     scene.add(keyLight);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ color: 0x18252b, transparent: true, opacity: 0.28 }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.05;
-    scene.add(floor);
-    scene.add(camera); // the held weapon is a child of the camera and is only drawn if the camera is in the scene
-    const grid = new THREE.GridHelper(30, 30, 0x477568, 0x30433f);
-    grid.position.y = 0;
-    const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
-    gridMaterials.forEach(m => { (m as THREE.Material & { transparent?: boolean; opacity?: number }).transparent = true; (m as THREE.Material & { opacity?: number }).opacity = 0.28; });
-    scene.add(grid);
-    floor.name = "range-floor"; grid.name = "range-grid";
     spawnTargetsRef.current?.(scene, mode === "survival" ? Math.min(5 + (playerCount - 1) * 2, enemyLimit) : 0);
     ammoPickups.current = [];
-    const pickupMat = new THREE.MeshStandardMaterial({ color: 0xd9a83f, metalness: 0.55, roughness: 0.38, emissive: 0x5a3508, emissiveIntensity: 0.5 });
-    const pickupDark = new THREE.MeshStandardMaterial({ color: 0x17232b, metalness: 0.25, roughness: 0.7 });
-    for (let i = 0; i < 6; i++) {
-      const cache = new THREE.Group();
-      const caseMesh = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.22, 0.34), pickupDark);
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.045, 0.36), pickupMat);
-      lid.position.y = 0.13;
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.012, 0.37), pickupMat);
-      stripe.position.y = 0.16;
-      cache.add(caseMesh, lid, stripe);
-      cache.position.set((Math.random() - 0.5) * 8, 0.2, -2.2 - Math.random() * 8);
-      cache.userData.pickupRoot = cache;
-      scene.add(cache);
-      ammoPickups.current.push(cache);
-    }
+
 
     const pickupRespawnTimers: number[] = [];
     const placeAim = (event: PointerEvent) => {
@@ -597,8 +573,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
             bones.rightUpperArm.rotation.z = rest.rightUpperArm.z - blend * 0.12;
           }
           if (bones.leftUpperArm && rest.leftUpperArm) {
-            bones.leftUpperArm.rotation.x = rest.leftUpperArm.x - blend * 0.2 - weaponRecoil.current * 0.35;
-            bones.leftUpperArm.rotation.y = rest.leftUpperArm.y - blend * 0.06;
+            bones.leftUpperArm.rotation.x = rest.leftUpperArm.x - blend * 0.2 - weaponRecoil.current * 0.35;            bones.leftUpperArm.rotation.y = rest.leftUpperArm.y - blend * 0.06;
             bones.leftUpperArm.rotation.z = rest.leftUpperArm.z + blend * 0.14;
           }
           if (bones.rightWrist && rest.rightWrist) {
@@ -797,8 +772,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   useEffect(() => {
     // Lock the wave roster when a wave starts. Rebuilding the whole enemy set
     // on every presence change silently healed every enemy mid-wave.
-    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, enemyLimit) : 0);
-  }, [mode, wave, spawnTargets, zombiesReady, enemyLimit]);
+    if (sceneRef.current) spawnTargets(sceneRef.current, mode === "survival" ? Math.min(4 + wave + (playerCount - 1) * 2, enemyLimit) : 0);  }, [mode, wave, spawnTargets, zombiesReady, enemyLimit]);
 
   useEffect(() => {
     if (reloadTimer.current !== null) {
@@ -997,8 +971,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     if (camera) {
       camera.matrixAutoUpdate = true;
       camera.position.set(0, 1.55, 6);
-      camera.rotation.set(0, 0, 0);
-      camera.fov = 65;
+      camera.rotation.set(0, 0, 0);      camera.fov = 65;
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld(true);
       delete camera.userData.arProjection;
@@ -1027,10 +1000,13 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       window.addEventListener("deviceorientation", onOrientation, true);
     }
     setCameraOn(true);
-    setMessage("LIVE CAMERA OVERLAY — ARCORE WORLD TRACKING UNAVAILABLE ON THIS DEVICE");
+    setArCameraError(false);
+    setMessage("CAMERA LIVE — DEVICE-ORIENTATION AR MODE");
   }
 
   async function enableCamera() {
+    setArCameraError(false);
+    setMessage("STARTING AR CAMERA — KEEP THE PHONE STEADY");
     try {
       if (Capacitor.getPlatform() === "android") {
         const capability = await NativeAR.isSupported().catch(() => ({ supported: false, backend: "unavailable" }));
@@ -1049,7 +1025,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         await NativeAR.startSession();
       } else {
         if (!navigator.mediaDevices?.getUserMedia) {
-          setMessage("CAMERA NEEDS HTTPS AND A SUPPORTED BROWSER");
+          setArCameraError(true);
+          setMessage("AR CAMERA NEEDS HTTPS AND A SUPPORTED CAMERA");
           return;
         }
         stream.current = await navigator.mediaDevices.getUserMedia({
@@ -1062,7 +1039,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         }
       }
       setCameraOn(true);
-      setMessage("CAMERA ACTIVE — STAY IN A CLEAR, PRIVATE PLAY AREA");
+      setArCameraError(false);
+      setMessage("AR CAMERA ACTIVE — SCANNING YOUR REAL-WORLD SPACE");
     } catch (error) {
       if (nativeCameraActive.current) {
         nativeCameraActive.current = false;
@@ -1077,7 +1055,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
         }
       }
       const detail = error instanceof Error ? error.message : "permission denied or camera unavailable";
-      setMessage("CAMERA FAILED — " + detail.slice(0, 58).toUpperCase());
+      setArCameraError(true);
+      setMessage("AR PAUSED — CAMERA UNAVAILABLE: " + detail.slice(0, 42).toUpperCase());
     }
   }
 
@@ -1197,8 +1176,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           key: performance.now()
         });
         if (hitNumberTimer.current !== null) window.clearTimeout(hitNumberTimer.current);
-        hitNumberTimer.current = window.setTimeout(() => setHitNumber(null), 850);
-      }
+        hitNumberTimer.current = window.setTimeout(() => setHitNumber(null), 850);      }
     }
     if (stats.blast) {
       for (const other of targets.current) {
@@ -1389,55 +1367,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   }
 
   async function toggleCamera() {
-    if (!cameraOn) return enableCamera();
-    try {
-      if (nativeCameraActive.current) {
-        await NativeAR.stopSession();
-        nativeCameraActive.current = false;
-        arGroundPosition.current = null;
-        arGroundLocked.current = false;
-        arSpawned.current = false;
-        const camera = cameraRef.current;
-        if (camera) {
-          camera.matrixAutoUpdate = true;
-          camera.position.set(0, 1.55, 6);
-          camera.rotation.set(0, 0, 0);
-          camera.fov = 65;
-          camera.updateProjectionMatrix();
-          camera.updateMatrixWorld(true);
-          delete camera.userData.arProjection;
-        }
-      }
-      if (cameraPreviewActive.current) {
-        await CameraPreview.stop();
-        cameraPreviewActive.current = false;
-      }
-      if (deviceOrientationHandler.current) {
-        window.removeEventListener("deviceorientation", deviceOrientationHandler.current, true);
-        deviceOrientationHandler.current = null;
-      }
-      const stoppedCamera = cameraRef.current;
-      if (stoppedCamera) {
-        stoppedCamera.matrixAutoUpdate = true;
-        stoppedCamera.position.set(0, 1.55, 6);
-        stoppedCamera.rotation.set(0, 0, 0);
-        stoppedCamera.fov = 65;
-        stoppedCamera.updateProjectionMatrix();
-        stoppedCamera.updateMatrixWorld(true);
-        delete stoppedCamera.userData.arProjection;
-      }
-      stream.current?.getTracks().forEach(track => track.stop());
-      stream.current = null;
-      if (video.current) video.current.srcObject = null;
-      document.documentElement.style.backgroundColor = "";
-      document.body.style.backgroundColor = "";
-      const root = document.getElementById("root");
-      if (root) root.style.backgroundColor = "";
-      setCameraOn(false);
-      setMessage("CAMERA OFF — 3D TRAINING VIEW");
-    } catch {
-      setMessage("CAMERA COULD NOT STOP — CLOSE AND REOPEN THE MATCH");
-    }
+    // AR is mandatory. Retry camera startup when unavailable; never switch to a 3D range.
+    if (!cameraOn) await enableCamera();
   }
   return <main data-survival-assets={zombiesReady ? "ready" : "loading"} className={cameraOn && Capacitor.isNativePlatform() ? "app match-app native-camera-live" : "app match-app"}>
     <header className="match-header">
@@ -1447,6 +1378,7 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     <section className="arena match-arena">
       <video ref={video} autoPlay playsInline muted className={cameraOn ? "camera live" : "camera"} />
       <div ref={mount} className="three-view" />
+      {!cameraOn && <div className="ar-recovery-overlay" role="status" style={{ position: "absolute", inset: 0, zIndex: 10, display: "grid", placeItems: "center", padding: 24, background: "linear-gradient(180deg,rgba(3,8,13,.68),rgba(3,8,13,.9))", color: "#f2f5f5", textAlign: "center" }}><div style={{ maxWidth: 360, padding: 22, border: "1px solid rgba(225,190,98,.5)", background: "rgba(7,16,24,.94)", boxShadow: "0 12px 40px #0009" }}><div style={{ color: "#e7c15b", fontSize: 11, fontWeight: 900, letterSpacing: 2 }}>REALSTRIKE · AR SYSTEM</div><h2 style={{ margin: "12px 0 8px", fontSize: 21, letterSpacing: 1 }}>REAL-WORLD AR PAUSED</h2><p style={{ margin: "0 0 16px", color: "#c0cbd0", fontSize: 13, lineHeight: 1.6 }}>{arCameraError ? "The camera or AR tracking could not start. Allow camera permission, then retry. Your match stays in AR mode." : "Enable the camera to place enemies in your real surroundings. The match will not switch to a fake 3D range."}</p><button onClick={toggleCamera} style={{ padding: "12px 18px", border: "1px solid #e7c15b", background: "#352b17", color: "#ffe39a", fontWeight: 900, letterSpacing: 1 }}>RETRY AR CAMERA</button></div></div>}
       <div className="match-label"><b>{mode === "survival" ? "SURVIVAL OPS" : "BATTLE ROYALE"}</b><span>SECTOR 07</span></div>
       <div className="top-hud">
         <div className="health"><small>PLAYER HEALTH</small><strong>{hp} HP</strong><div className="bar"><span style={{ width: hp + "%" }} /></div></div>
@@ -1457,10 +1389,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       {incomingFlash && <div className="incoming-damage-flash" aria-label="You have been hit" />}
       {hitNumber && <div key={hitNumber.key} className={hitNumber.headshot ? "damage-number headshot" : "damage-number"} style={{left: hitNumber.left + "%", top: hitNumber.top + "%"}}><strong>{hitNumber.damage}</strong><small>{hitNumber.headshot ? "HEADSHOT" : "DAMAGE"}</small></div>}
       {damageArrow && <div className="damage-arrow" style={{ left: damageArrow.left + "%", top: damageArrow.top + "%", transform: `translate(-50%,-50%) rotate(${damageArrow.angle}deg)` }} aria-label="Incoming damage direction"><span /></div>}
-      <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "CAMERA ON" : "3D RANGE"} · {movementState} {movementSpeed.toFixed(1)} m/s</span></div>
+      <div className="bottom-hud"><span>{message}</span><span>{cameraOn ? "AR CAMERA LIVE" : "AR CAMERA REQUIRED"} · {movementState} {movementSpeed.toFixed(1)} m/s</span></div>
       <button className="aim-control-toggle" style={{ position: "absolute", left: 14, bottom: 86, zIndex: 12, padding: "9px 12px", border: "1px solid rgba(120,190,220,.65)", borderRadius: 8, background: "rgba(7,16,24,.86)", color: "#e8f5ff", fontSize: 10, fontWeight: 800, letterSpacing: 1 }} onClick={() => { const next = aimControlMode === "stick" ? "tilt" : "stick"; setAimControlMode(next); aimControlModeRef.current = next; aim.current.set(0, 0); setAimPoint({ x: 50, y: 50 }); }}>AIM: {aimControlMode === "stick" ? "JOYSTICK" : "PHONE TILT"}</button>
       <div className="touch-joystick" style={{ opacity: aimControlMode === "stick" ? 1 : 0.35, pointerEvents: aimControlMode === "stick" ? "auto" : "none" }} onPointerDown={joystickDown} onPointerMove={joystickMove} onPointerUp={joystickUp} onPointerCancel={joystickUp} aria-label="Aim control"><div className="joystick-arrows">⌖</div><div className="joystick-knob" /></div>
-      <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className={cameraOn ? "touch-btn camera-toggle active" : "touch-btn camera-toggle"} onClick={toggleCamera}><span className="camera-glyph">◉</span><small>{cameraOn ? "CAM OFF" : "CAMERA"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onPointerDown={pullTrigger} onPointerUp={releaseTrigger} onPointerLeave={releaseTrigger} onPointerCancel={releaseTrigger} onContextMenu={e => e.preventDefault()} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>
+      <div className="touch-actions"><button className={aimMode ? "touch-btn aim active" : "touch-btn aim"} onClick={() => setAimMode(value => !value)}><span className="aim-glyph">⌖</span><small>{aimMode ? "AIM ON" : "AIM"}</small></button><button className={cameraOn ? "touch-btn camera-toggle active" : "touch-btn camera-toggle"} onClick={toggleCamera} disabled={cameraOn}><span className="camera-glyph">◉</span><small>{cameraOn ? "AR LIVE" : "ENABLE AR"}</small></button><button className="touch-btn grenade" onClick={throwGrenade} disabled={grenades <= 0 || grenadeThrowing}><span className="grenade-glyph">●</span><small>GRENADE {grenades}</small></button><button className="touch-btn shoot" onPointerDown={pullTrigger} onPointerUp={releaseTrigger} onPointerLeave={releaseTrigger} onPointerCancel={releaseTrigger} onContextMenu={e => e.preventDefault()} disabled={hp <= 0}><span className="shoot-glyph">◎</span><small>FIRE</small></button></div>
       {grenadeThrowing && <div className="grenade-projectile" onAnimationEnd={detonateGrenade}><span /></div>}
       {explosion && <div className="grenade-blast" /> }
     </section>
@@ -1471,9 +1403,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       </div>}
       <div className="weapon-row match-weapon-row">{loadout.map((w, i) => <button key={w} onClick={() => selectWeapon(w)} className={weapon === w ? "weapon selected" : "weapon"}><span className="weapon-key">{i + 1}</span> {getWeaponStats(w).label}<small>{getWeaponStats(w).damage} BODY / {getWeaponStats(w).headshot} HEAD</small></button>)}</div>
       <div className={reloading ? "ammo-row match-ammo-row is-reloading" : "ammo-row match-ammo-row"}><span>{getWeaponStats(weapon).label}</span><strong>{ammo} / {getWeaponStats(weapon).capacity}</strong><small className="reserve-count">+{reserveAmmo}</small><button className="reload" onClick={reload} disabled={reloading || ammo >= getWeaponStats(weapon).capacity || reserveAmmo <= 0}>{reloading ? "RELOADING..." : "RELOAD"}</button></div>
-      <div className="action-row match-action-row"><button className="secondary" onClick={toggleCamera}>{cameraOn ? "TURN CAMERA OFF" : "ENABLE CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
+      <div className="action-row match-action-row"><button className="secondary" onClick={toggleCamera} disabled={cameraOn}>{cameraOn ? "AR CAMERA LIVE" : "ENABLE AR CAMERA"}</button><button className="fire" onClick={fire} disabled={hp <= 0}>FIRE</button></div>
       {hp <= 0 && <button className="restart" onClick={() => changeMode(mode)}>RESTART {mode === "survival" ? "SURVIVAL" : "BATTLE ROYALE"}</button>}
-      <p className="notice">Ammo caches spawn around the range. Tap a glowing supply case to collect 18 reserve rounds. Reloading transfers rounds from reserve ammunition. Co-op shares enemy damage; Battle Royale targets connected room players. Player positions are GPS-relative and combat is client-broadcast, so server-authoritative validation and shared AR anchors remain release blockers.</p>
+      <p className="notice">AR-only gameplay: enemies and connected rivals appear in the tracked real-world camera view. If camera permission or tracking fails, the match pauses on the AR recovery screen; it never loads a synthetic training range. Reloading transfers rounds from reserve ammunition. Shared AR anchors and server-authoritative combat validation remain release requirements.</p>
     </section>
   </main>;
 }
