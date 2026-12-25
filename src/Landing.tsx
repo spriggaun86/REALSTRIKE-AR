@@ -63,6 +63,6 @@ export default function Landing() {
     </section>
 
     <section className="roadmap"><p className="eyebrow">BUILD STATUS</p><div className="roadmap-items"><div><b>01</b><span>WEBSITE</span><small>Playable prototype</small></div><div><b>02</b><span>ANDROID APK</span><small>Test APK build</small></div><div><b>03</b><span>ONLINE AR</span><small>Backend + shared AR</small></div><div><b>04</b><span>PUBLIC RELEASE</span><small>After device testing</small></div></div></section>
-    <footer className="site-footer"><a className="site-brand" href="#home"><span className="site-mark">R</span><span>REALSTRIKE <i>AR</i></span></a><span>BUILT FOR THE FIELD. DESIGNED TO PLAY SAFE.</span><span>© 2026 REALSTRIKE AR</span></footer>
+    <footer className="site-footer"><a className="site-brand" href="#home"><span className="site-mark">R</span><span>REALSTRIKE <i>AR</i></span></a><span>BUILT FOR THE FIELD. DESIGNED TO PLAY SAFE.</span><span>3D SOLDIER MODELS: <a href="https://vinish.dev/free-3d-models/soldiers" target="_blank" rel="noreferrer">VINISH.DEV</a> · CC BY 4.0</span><span>© 2026 REALSTRIKE AR</span></footer>
   </main>;
 }

@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 
 function readGlb(buffer, file) {
   if (buffer.length < 24 || buffer.toString("ascii", 0, 4) !== "glTF") {
@@ -49,6 +49,17 @@ async function inspect(file, requiredAnimations = [], minimumBytes = 1024, quali
   console.log(`[assets] OK ${file} (${(info.size / 1024).toFixed(0)} KB, ${triangles.toLocaleString()} triangles, ${meshCount} meshes, ${materials} materials, ${animations.length} clips)`);
 }
 
+
+await inspect("public/models/drones/quadcopter-drone.glb", [], 1400000, { minimumTriangles: 18000, minimumMaterials: 1, minimumMeshes: 1 });
+await inspect("public/models/drones/military-surveillance-drone.glb", [], 1800000, { minimumTriangles: 18000, minimumMaterials: 1, minimumMeshes: 1 });
+const soldierManifest = JSON.parse(await readFile("public/models/soldiers/manifest.json", "utf8"));
+if (!Array.isArray(soldierManifest) || soldierManifest.length < 12) {
+  throw new Error("The complete 12-model soldier manifest is missing");
+}
+for (const model of soldierManifest) {
+  await inspect("public/models/soldiers/" + model, [/idle/i, /walk/i, /run/i], 500000, { minimumTriangles: 14000, minimumMaterials: 1, minimumMeshes: 1 });
+}
+console.log("[assets] OK all 12 rigged Vinish soldier variants and both realistic Mint drones.");
 await inspect("public/models/zombies/zombie-male.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
 await inspect("public/models/zombies/zombie-female.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
 await inspect("public/models/drone.glb", [/^idle$/i, /^attack$/i, /^hit$/i]);

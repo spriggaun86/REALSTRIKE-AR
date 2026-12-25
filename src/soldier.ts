@@ -1,74 +1,124 @@
 import * as THREE from "three";
+import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 
-/** Another player: a soldier with jointed legs, arms, helmet and rifle. Faces -Z. */
+type SoldierRig = {
+  mixer: THREE.AnimationMixer;
+  idle: THREE.AnimationAction | null;
+  walk: THREE.AnimationAction | null;
+  run: THREE.AnimationAction | null;
+  active: THREE.AnimationAction | null;
+};
+
+let manifestPromise: Promise<string[]> | null = null;
+const modelCache = new Map<string, Promise<GLTF>>();
+
+function loadManifest() {
+  return (manifestPromise ??= fetch("./models/soldiers/manifest.json")
+    .then(response => {
+      if (!response.ok) throw new Error(`Soldier manifest returned HTTP ${response.status}`);
+      return response.json() as Promise<string[]>;
+    })
+    .then(files => {
+      if (!Array.isArray(files) || files.length < 12) throw new Error("The full 12-operator soldier pack is unavailable");
+      return files;
+    })
+    .catch(error => {
+      manifestPromise = null;
+      throw error;
+    }));
+}
+
+async function loadSoldierFor(playerId: string) {
+  const files = await loadManifest();
+  let hash = 0;
+  for (const char of playerId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  const file = files[hash % files.length];
+  let pending = modelCache.get(file);
+  if (!pending) {
+    pending = new GLTFLoader().loadAsync("./models/soldiers/" + file);
+    modelCache.set(file, pending);
+    pending.catch(() => modelCache.delete(file));
+  }
+  return pending;
+}
+
+/** Build a remote operator from one of twelve rigged, textured soldier variants. */
 export function buildSoldier(playerId: string) {
   const avatar = new THREE.Group();
-  const material = (color: number, roughness = 0.8, metalness = 0.05) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-  const uniform = material(0x34505e);
-  const armor = material(0x1f2a31, 0.55, 0.3);
-  const skin = material(0xb98c70, 0.9);
-  const gear = material(0x14181b, 0.5, 0.6);
-  const visor = new THREE.MeshStandardMaterial({ color: 0x55d8ff, emissive: 0x1588bb, emissiveIntensity: 1.3 });
+  avatar.name = "remote-operator-" + playerId;
+  avatar.userData.playerId = playerId;
+  avatar.userData.assetReady = false;
+  avatar.userData.targetX = 0;
+  avatar.userData.targetZ = 6;
 
-  const add = (parent: THREE.Object3D, geometry: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, zone: "head" | "body" = "body") => {
-    const mesh = new THREE.Mesh(geometry, mat);
-    mesh.position.set(x, y, z);
-    mesh.userData = { remotePlayerId: playerId, hitZone: zone };
-    parent.add(mesh);
-    return mesh;
-  };
-  /** A limb segment running from one point to another. */
-  const segment = (parent: THREE.Object3D, from: [number, number, number], to: [number, number, number], radius: number, mat: THREE.Material) => {
-    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
-    const axis = b.clone().sub(a);
-    const mesh = add(parent, new THREE.CapsuleGeometry(radius, axis.length(), 4, 10), mat, 0, 0, 0);
-    mesh.position.copy(a).add(b).multiplyScalar(0.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
-  };
+  const invisible = new THREE.MeshBasicMaterial({ visible: false });
+  const bodyHitbox = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.05, 0.48), invisible);
+  bodyHitbox.position.y = 0.95;
+  bodyHitbox.userData = { remotePlayerId: playerId, hitZone: "body" };
+  avatar.add(bodyHitbox);
+  const headHitbox = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), invisible);
+  headHitbox.position.y = 1.68;
+  headHitbox.userData = { remotePlayerId: playerId, hitZone: "head" };
+  avatar.add(headHitbox);
 
-  add(avatar, new THREE.CylinderGeometry(0.27, 0.2, 0.62, 10), uniform, 0, 1.27, 0).scale.z = 0.65;
-  add(avatar, new THREE.BoxGeometry(0.44, 0.42, 0.34), armor, 0, 1.34, 0);
-  for (const x of [-0.13, 0, 0.13]) add(avatar, new THREE.BoxGeometry(0.1, 0.15, 0.07), gear, x, 1.18, -0.2);
-  add(avatar, new THREE.BoxGeometry(0.34, 0.44, 0.16), gear, 0, 1.33, 0.24);
-  add(avatar, new THREE.CylinderGeometry(0.21, 0.21, 0.12, 10), gear, 0, 0.93, 0).scale.z = 0.7;
-  add(avatar, new THREE.CylinderGeometry(0.07, 0.08, 0.1, 8), skin, 0, 1.62, 0, "head");
-  add(avatar, new THREE.SphereGeometry(0.15, 16, 12), skin, 0, 1.76, 0, "head");
-  add(avatar, new THREE.SphereGeometry(0.19, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), armor, 0, 1.79, 0, "head");
-  add(avatar, new THREE.BoxGeometry(0.24, 0.06, 0.05), visor, 0, 1.77, -0.15, "head");
+  void loadSoldierFor(playerId).then(gltf => {
+    const model = cloneSkinned(gltf.scene) as THREE.Group;
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    const scale = 1.82 / Math.max(size.y, 0.001);
+    model.scale.setScalar(scale);
+    model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+    model.rotation.y = Math.PI;
+    model.traverse(object => {
+      if (!(object as THREE.Mesh).isMesh) return;
+      const mesh = object as THREE.Mesh;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+    });
+    avatar.add(model);
 
-  // Arms hold the rifle: right hand on the grip, left on the handguard.
-  for (const [shoulder, elbow, hand] of [
-    [[0.29, 1.48, 0], [0.36, 1.2, -0.08], [0.13, 1.24, -0.27]],
-    [[-0.29, 1.48, 0], [-0.3, 1.2, -0.27], [0.04, 1.27, -0.52]]
-  ] as [number, number, number][][]) {
-    add(avatar, new THREE.SphereGeometry(0.12, 12, 8), armor, ...shoulder);
-    segment(avatar, shoulder, elbow, 0.08, uniform);
-    segment(avatar, elbow, hand, 0.065, uniform);
-    add(avatar, new THREE.SphereGeometry(0.065, 10, 8), gear, ...hand);
-  }
-  add(avatar, new THREE.BoxGeometry(0.08, 0.13, 0.5), gear, 0.1, 1.32, -0.34);
-  add(avatar, new THREE.BoxGeometry(0.05, 0.2, 0.09), gear, 0.1, 1.17, -0.39).rotation.x = -0.25;
-  add(avatar, new THREE.CylinderGeometry(0.022, 0.022, 0.34, 10), armor, 0.1, 1.34, -0.75).rotation.x = Math.PI / 2;
-  add(avatar, new THREE.BoxGeometry(0.05, 0.06, 0.14), armor, 0.1, 1.42, -0.32);
-
-  const legs = [-1, 1].map(side => {
-    const hip = new THREE.Group();
-    hip.position.set(side * 0.13, 0.92, 0);
-    segment(hip, [0, 0, 0], [0, -0.4, -0.02], 0.11, uniform);
-    segment(hip, [0, -0.44, -0.02], [0, -0.79, 0], 0.085, uniform);
-    add(hip, new THREE.BoxGeometry(0.15, 0.13, 0.1), armor, 0, -0.43, -0.1);
-    add(hip, new THREE.BoxGeometry(0.17, 0.13, 0.3), gear, 0, -0.85, -0.05);
-    avatar.add(hip);
-    return hip;
+    const mixer = new THREE.AnimationMixer(model);
+    const find = (pattern: RegExp) => gltf.animations.find(clip => pattern.test(clip.name));
+    const idleClip = find(/idle|stand/i);
+    const walkClip = find(/walk/i);
+    const runClip = find(/run/i);
+    const rig: SoldierRig = {
+      mixer,
+      idle: idleClip ? mixer.clipAction(idleClip) : null,
+      walk: walkClip ? mixer.clipAction(walkClip) : null,
+      run: runClip ? mixer.clipAction(runClip) : null,
+      active: null
+    };
+    rig.active = rig.idle ?? rig.walk ?? rig.run;
+    rig.active?.play();
+    avatar.userData.soldierRig = rig;
+    avatar.userData.assetReady = true;
+  }).catch(error => {
+    avatar.visible = false;
+    avatar.userData.assetFailed = true;
+    console.error("[realstrike] rigged soldier collection failed to load", error);
   });
-  avatar.userData.legs = legs;
+
   return avatar;
 }
 
-/** Swing the legs while the player is still moving toward their latest position. */
-export function walkSoldier(avatar: THREE.Group, time: number) {
-  const moving = Math.hypot((avatar.userData.targetX ?? 0) - avatar.position.x, (avatar.userData.targetZ ?? 6) - avatar.position.z) > 0.12;
-  (avatar.userData.legs as THREE.Group[] | undefined)?.forEach((leg, i) => {
-    leg.rotation.x = moving ? Math.sin(time * 8 + i * Math.PI) * 0.55 : 0;
-  });
+/** Blend authored idle, walk and run clips based on replicated movement. */
+export function walkSoldier(avatar: THREE.Group, delta: number) {
+  const rig = avatar.userData.soldierRig as SoldierRig | undefined;
+  if (!rig || !avatar.userData.assetReady) return;
+  const distance = Math.hypot(
+    (avatar.userData.targetX ?? avatar.position.x) - avatar.position.x,
+    (avatar.userData.targetZ ?? avatar.position.z) - avatar.position.z
+  );
+  const moving = distance > 0.12;
+  const next = moving ? (rig.run ?? rig.walk ?? rig.idle) : (rig.idle ?? rig.walk ?? rig.run);
+  if (next && next !== rig.active) {
+    rig.active?.fadeOut(0.18);
+    next.reset().fadeIn(0.18).play();
+    rig.active = next;
+  }
+  rig.mixer.update(Math.min(Math.max(delta, 0), 0.05));
 }

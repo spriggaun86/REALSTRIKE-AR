@@ -1,9 +1,12 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { execFileSync } from "node:child_process";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
 
 const assets = [
   ["public/models/zombies/zombie-male.glb", "https://models.codelove.in/library/q-animated-characters/zombie-male.glb", 1024],
   ["public/models/zombies/zombie-female.glb", "https://models.codelove.in/library/q-animated-characters/zombie-female.glb", 1024],
+  ["public/models/drones/quadcopter-drone.glb", "https://mint.gg/free-3d-models/download/quadcopter-drone.glb", 1400000],
+  ["public/models/drones/military-surveillance-drone.glb", "https://mint.gg/free-3d-models/download/military-surveillance-drone.glb", 1800000],
   // Higher-detail, CC0 first-person weapon models. All are +Y up and muzzle +Z.
   ["public/models/guns/pistol.glb", "https://cdn.3dassets.dev/assets/33296/v1/model.glb", 600000],
   ["public/models/guns/machinegun.glb", "https://cdn.3dassets.dev/assets/33318/v1/model.glb", 1000000],
@@ -51,6 +54,53 @@ for (const [path, url, minimumSize] of assets) {
   if (lastError) throw new Error(`Could not download required game asset ${path}: ${lastError.message}`);
 }
 
+
+/** Download and unpack the complete CC BY 4.0 Vinish soldier collection. */
+const soldierDir = "public/models/soldiers";
+const soldierZip = "/tmp/realstrike-vinish-soldiers.zip";
+await mkdir(soldierDir, { recursive: true });
+const walk = async dir => {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const found = [];
+  for (const entry of entries) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...await walk(full));
+    else if (entry.name.toLowerCase().endsWith(".glb")) found.push(full);
+  }
+  return found;
+};
+let soldierFiles = await walk(soldierDir).catch(() => []);
+if (soldierFiles.length < 12) {
+  console.log("[assets] downloading Vinish.Dev soldier collection (12 rigged operators)");
+  const response = await fetch("https://vinish-models.pages.dev/soldiers/soldiers.zip", {
+    headers: { "User-Agent": "REALSTRIKE-AR-asset-builder/1.0" },
+    signal: AbortSignal.timeout(60000)
+  });
+  if (!response.ok) throw new Error(`Could not download Vinish soldier collection: HTTP ${response.status}`);
+  const archive = Buffer.from(await response.arrayBuffer());
+  if (archive.length < 5_000_000) throw new Error("Vinish soldier archive is unexpectedly small");
+  await writeFile(soldierZip, archive);
+  await rm(soldierDir, { recursive: true, force: true });
+  await mkdir(soldierDir, { recursive: true });
+  execFileSync("unzip", ["-oq", soldierZip, "-d", soldierDir], { stdio: "inherit" });
+}
+soldierFiles = await walk(soldierDir);
+if (soldierFiles.length < 12) throw new Error(`Expected all 12 Vinish soldier GLBs, found ${soldierFiles.length}`);
+const soldierManifest = soldierFiles.map(file => relative(soldierDir, file).split("\\\\").join("/")).sort();
+await writeFile(join(soldierDir, "manifest.json"), JSON.stringify(soldierManifest, null, 2));
+await writeFile(join(soldierDir, "ASSET-SOURCES.txt"), `Vinish.Dev — Free Soldier 3D Models (12 rigged and animated GLB characters)
+Source: https://vinish.dev/free-3d-models/soldiers
+License: Creative Commons Attribution 4.0 (CC BY 4.0).
+Required credit: "Infantry Soldier" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0.
+Models include Idle, Walk and Run clips on a shared 17-bone humanoid skeleton.
+The archive's original CREDITS.txt is retained alongside the models.
+`);
+await writeFile("public/models/drones/ASSET-SOURCES.txt", `Two realistic CC0 1.0 drone models from Mint:
+- Quadcopter Drone: https://mint.gg/free-3d-models/quadcopter-drone
+- Military Surveillance Drone: https://mint.gg/free-3d-models/military-surveillance-drone
+Both GLBs include embedded PBR textures. They are static meshes; gameplay motion is driven by the game runtime.
+`);
+
 await writeFile("public/models/zombies/ASSET-SOURCES.txt", `Zombie Male and Zombie Female rigged models: CC0 1.0
 https://models.codelove.in/models/q-animated-characters-zombie-male/
 https://models.codelove.in/models/q-animated-characters-zombie-female/
@@ -81,4 +131,4 @@ https://cdn.3dassets.dev/assets/33335/v1/model.glb
 
 All models use metres, +Y up and muzzle +Z. They are bundled locally in the APK.
 `);
-console.log("[assets] rigged zombies, drone and detailed CC0 weapon models ready.");
+console.log("[assets] rigged zombies, 12 rigged soldiers, two realistic drones and detailed CC0 weapons ready.");
