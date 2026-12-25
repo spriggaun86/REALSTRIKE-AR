@@ -63,10 +63,16 @@ jobs:
           unzip -t "$APK"
           $ANDROID_HOME/build-tools/36.0.0/aapt dump badging "$APK" | head -n 8
           $ANDROID_HOME/build-tools/36.0.0/apksigner verify --verbose "$APK"
-      - name: Prepare public APK download
+      - name: Prepare public APK and live-update bundle
         run: |
           mkdir -p dist/download
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/download/REALSTRIKE-AR.apk
+          cd dist
+          zip -qr realstrike-web.zip . -x "download/*"
+          cd ..
+          OTA_BUNDLE_ID="ota-${GITHUB_SHA::12}"
+          OTA_CHECKSUM="$(sha256sum dist/realstrike-web.zip | cut -d ' ' -f1)"
+          printf '{"bundleId":"%s","checksum":"%s","artifactType":"zip"}\n' "$OTA_BUNDLE_ID" "$OTA_CHECKSUM" > dist/ota-manifest.json
       - name: Deploy download website to Cloudflare Workers
         if: ${{ github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         run: npx --yes wrangler@4 deploy --config wrangler.jsonc
@@ -82,6 +88,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "apk-${{ github.run_number }}" dist/download/REALSTRIKE-AR.apk \
+          gh release create "apk-${{ github.run_number }}" dist/download/REALSTRIKE-AR.apk dist/realstrike-web.zip dist/ota-manifest.json \
             --target "${{ github.sha }}" --title "REALSTRIKE AR build ${{ github.run_number }}" \
-            --notes "Debug APK. Uninstall the previous version before installing."
+            --notes "Android APK plus SHA-256-verified OTA web bundle. Existing installs with the Live Update engine receive web-layer updates automatically."

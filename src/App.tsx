@@ -443,8 +443,16 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    scene.background = cameraOn ? null : new THREE.Color(0x101923);
+  }, [cameraOn]);
+  useEffect(() => {
     if (!mount.current) return;
     const scene = new THREE.Scene();
+    // Always render an opaque training environment until a camera feed is confirmed.
+    // This prevents a failed native AR/camera startup from leaving the WebView transparent.
+    scene.background = new THREE.Color(0x101923);
     sceneRef.current = scene;
     const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 80);
     cameraRef.current = camera;
@@ -453,7 +461,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     muzzleFlash.position.set(0.22, -0.16, -0.68);
     camera.add(muzzleFlash);
     muzzleFlashRef.current = muzzleFlash;
-    const renderer = new THREE.WebGLRenderer({ antialias: !lowPowerDevice, alpha: true, powerPreference: "high-performance", stencil: false, depth: true });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: !lowPowerDevice, alpha: true, powerPreference: "low-power", stencil: false, depth: true, failIfMajorPerformanceCaveat: false });
+    } catch (error) {
+      console.error("[realstrike] WebGL renderer could not start", error);
+      setMessage("3D GRAPHICS UNAVAILABLE — RESTART THE APP AND CLOSE OTHER APPS");
+      return;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPowerDevice ? 1 : 1.25));
     renderer.setSize(mount.current.clientWidth, mount.current.clientHeight);
     camera.fov = 65;

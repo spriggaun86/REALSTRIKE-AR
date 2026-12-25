@@ -119,10 +119,13 @@ try {
     assert.ok(await page.locator(".match-controls .weapon.selected").filter({ hasText: "WARDEN ASSAULT RIFLE" }).isVisible());
     assert.deepEqual(errors, []);
 
-    // The room requests auto-camera; verify that the real touch HUD toggle
-    // can turn it off and back on after the browser grants camera permission.
+    // Camera is opt-in: the 3D arena must stay visible until the player taps CAMERA.
     const cameraButton = page.locator(".touch-btn.camera-toggle");
     await cameraButton.waitFor({ state: "visible" });
+    await page.locator(".touch-btn.camera-toggle:not(.active)").waitFor();
+    const arenaBackground = await page.locator(".match-arena").evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.notEqual(arenaBackground, "rgba(0, 0, 0, 0)", "the match arena has a visible fallback before camera permission");
+    await cameraButton.evaluate(el => el.click());
     await page.locator(".touch-btn.camera-toggle.active").waitFor({ timeout: 12000 });
     await cameraButton.evaluate(el => el.click());
     await page.locator(".touch-btn.camera-toggle:not(.active)").waitFor();
