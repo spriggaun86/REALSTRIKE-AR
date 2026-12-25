@@ -59,11 +59,17 @@ for (const [path, url, minimumSize] of assets) {
 const soldierDir = "public/models/soldiers";
 const soldierZip = "/tmp/realstrike-vinish-soldiers.zip";
 await mkdir(soldierDir, { recursive: true });
-let soldierFiles = [];
-try {
-  const existing = await readdir(soldierDir, { recursive: true });
-  soldierFiles = existing.filter(name => String(name).toLowerCase().endsWith(".glb"));
-} catch {}
+const walk = async dir => {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const found = [];
+  for (const entry of entries) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...await walk(full));
+    else if (entry.name.toLowerCase().endsWith(".glb")) found.push(full);
+  }
+  return found;
+};
+let soldierFiles = await walk(soldierDir).catch(() => []);
 if (soldierFiles.length < 12) {
   console.log("[assets] downloading Vinish.Dev soldier collection (12 rigged operators)");
   const response = await fetch("https://vinish-models.pages.dev/soldiers/soldiers.zip", {
@@ -77,18 +83,8 @@ if (soldierFiles.length < 12) {
   await rm(soldierDir, { recursive: true, force: true });
   await mkdir(soldierDir, { recursive: true });
   execFileSync("unzip", ["-oq", soldierZip, "-d", soldierDir], { stdio: "inherit" });
-  const walk = async dir => {
-    const entries = await readdir(dir, { withFileTypes: true });
-    const found = [];
-    for (const entry of entries) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) found.push(...await walk(full));
-      else if (entry.name.toLowerCase().endsWith(".glb")) found.push(full);
-    }
-    return found;
-  };
-  soldierFiles = await walk(soldierDir);
 }
+soldierFiles = await walk(soldierDir);
 if (soldierFiles.length < 12) throw new Error(`Expected all 12 Vinish soldier GLBs, found ${soldierFiles.length}`);
 const soldierManifest = soldierFiles.map(file => relative(soldierDir, file).split("\\\\").join("/")).sort();
 await writeFile(join(soldierDir, "manifest.json"), JSON.stringify(soldierManifest, null, 2));
