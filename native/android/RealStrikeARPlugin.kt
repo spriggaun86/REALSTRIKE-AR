@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 )
 class RealStrikeARPlugin : Plugin() {
     private var arView: ARSceneView? = null
+    private val personCheck by lazy { PersonCheck() }
     private var lifecycleOwner: PluginLifecycleOwner? = null
     private var pendingStartCall: PluginCall? = null
     private var lastFrameAt = 0L
@@ -54,6 +55,7 @@ class RealStrikeARPlugin : Plugin() {
         call.resolve(JSObject().apply {
             put("supported", supported)
             put("backend", if (supported) "arcore" else "unsupported")
+            put("targetCheck", supported)
         })
     }
 
@@ -136,6 +138,7 @@ class RealStrikeARPlugin : Plugin() {
                     config.depthMode = Config.DepthMode.DISABLED
                 }
                 scene.onSessionUpdated = { _, frame ->
+                    personCheck.onFrame(frame, scene.width, scene.height)
                     val camera = frame.camera
                     val state = camera.trackingState.name
                     if (state != lastTrackingState) {
@@ -221,6 +224,27 @@ class RealStrikeARPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun checkTarget(call: PluginCall) {
+        val x = call.getFloat("x") ?: 0.5f
+        val y = call.getFloat("y") ?: 0.5f
+        bridge.executeOnMainThread {
+            if (arView == null) {
+                call.resolve(JSObject().apply { put("result", "none") })
+                return@executeOnMainThread
+            }
+            var answered = false
+            val answer: (String) -> Unit = { result ->
+                if (!answered) {
+                    answered = true
+                    call.resolve(JSObject().apply { put("result", result) })
+                }
+            }
+            personCheck.request(x, y, answer)
+            Handler(Looper.getMainLooper()).postDelayed({ answer("none") }, 1500L)
+        }
+    }
+
+    @PluginMethod
     fun stopSession(call: PluginCall) {
         bridge.executeOnMainThread {
             pendingStartCall = null
@@ -240,6 +264,7 @@ class RealStrikeARPlugin : Plugin() {
     private fun detachSession() {
         val scene = arView
         arView = null
+        if (scene != null) personCheck.cancel()
         val owner = lifecycleOwner
         lifecycleOwner = null
         if (owner != null) {

@@ -125,6 +125,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const [wave, setWave] = useState(1);
   const [kills, setKills] = useState(0);
   const lastShotSent = useRef(0);
+  // True when this APK can confirm with the camera that a rival is really visible.
+  const targetCheck = useRef(false);
+  const lastCheck = useRef<{ at: number; result: Promise<"head" | "body" | "none"> } | null>(null);
+  const lastTick = useRef(new Map<string, number>());
   const streak = useRef({ kills: 0, count: 0, at: 0 });
   const [streakBanner, setStreakBanner] = useState("");
   const [killFeed, setKillFeed] = useState<{ key: number; text: string }[]>([]);
@@ -768,9 +772,24 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     };
   }, []);
 
+  // Ticks: tell the room twice a second that this phone is alive and where it
+  // is, and hide anyone who has been silent for five seconds.
+  useEffect(() => {
+    if (!channel || !playerId) return;
+    const timer = window.setInterval(() => {
+      void channel.send({ type: "broadcast", event: "player_state", payload: { playerId, ...localGps.current } });
+      const now = performance.now();
+      remotePlayers.current.forEach((avatar, id) => {
+        if (now - (lastTick.current.get(id) ?? now) > 5000) avatar.visible = false;
+      });
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [channel, playerId]);
+
   useEffect(() => {
     if (!channel || !playerId) return;
     const updateRemote = (payload: { playerId?: string; latitude?: number; longitude?: number; heading?: number | null }) => {
+      if (payload.playerId && payload.playerId !== playerId) lastTick.current.set(payload.playerId, performance.now());
       if (!payload.playerId || payload.playerId === playerId || processedEliminations.current.has(payload.playerId) ||
           typeof payload.latitude !== "number" || typeof payload.longitude !== "number") return;
       const scene = sceneRef.current;
@@ -778,6 +797,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       let avatar = remotePlayers.current.get(payload.playerId);
       if (!avatar) {
         avatar = buildSoldier(payload.playerId);
+        // With the camera check the real person is the target, so do not draw a
+        // GPS-placed figure that would show through walls.
+        if (targetCheck.current && mode === "battle") avatar.children.forEach(part => { part.visible = false; });
         avatar.userData.playerId = payload.playerId;
         avatar.userData.targetX = 0;
         avatar.userData.targetZ = 6;
@@ -1066,7 +1088,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     setMessage("STARTING AR CAMERA — KEEP THE PHONE STEADY");
     try {
       if (Capacitor.getPlatform() === "android") {
-        const capability = await NativeAR.isSupported().catch(() => ({ supported: false, backend: "unavailable" }));
+        const capability = await NativeAR.isSupported().catch(() => ({ supported: false, backend: "unavailable", targetCheck: false }));
+        targetCheck.current = capability.targetCheck === true;
         if (!capability.supported) {
           await startCameraOverlayFallback();
           return;
@@ -1150,6 +1173,45 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     return () => window.clearTimeout(timer);
   }, [autoCamera]);
 
+  /** Which rival the camera-confirmed person most likely is. */
+  function likelyRival(): string | null {
+    if (!channel) return null;
+    const now = performance.now();
+    const ids = new Set<string>();
+    Object.entries(channel.presenceState()).forEach(([key, entries]) => {
+      (entries as Array<{ user_id?: string }>).forEach(entry => ids.add(entry.user_id ?? key));
+    });
+    const alive = [...ids].filter(id => id !== playerId && !processedEliminations.current.has(id) &&
+      now - (lastTick.current.get(id) ?? now) <= 5000);
+    if (alive.length <= 1) return alive[0] ?? null;
+    // Several rivals: take the one GPS puts closest to the line of fire.
+    const ray = raycaster.current.ray;
+    const miss = (id: string) => {
+      const avatar = remotePlayers.current.get(id);
+      return avatar ? ray.distanceToPoint(avatar.position.clone().setY(ray.origin.y)) : Infinity;
+    };
+    return alive.sort((a, b) => miss(a) - miss(b))[0];
+  }
+
+  async function confirmHit(stats: ReturnType<typeof getWeaponStats>) {
+    const point = { x: (aim.current.x + 1) / 2, y: (1 - aim.current.y) / 2 };
+    const spot = { left: point.x * 100, top: point.y * 100 };
+    // Automatic fire reuses a very recent answer instead of queueing checks.
+    if (!lastCheck.current || performance.now() - lastCheck.current.at > 200) {
+      lastCheck.current = { at: performance.now(), result: NativeAR.checkTarget(point).then(reply => reply.result, () => "none" as const) };
+    }
+    const result = await lastCheck.current.result;
+    const victimId = result === "none" ? null : likelyRival();
+    if (!channel || !victimId || hpRef.current <= 0) { setMessage("NO CLEAR SHOT — YOU MUST SEE YOUR TARGET"); return; }
+    const headshot = result === "head";
+    const damage = headshot ? stats.headshot : stats.damage;
+    void channel.send({ type: "broadcast", event: "pvp_hit", payload: { targetPlayerId: victimId, shooterId: playerId, damage } });
+    setHitNumber({ ...spot, damage, headshot, key: performance.now() });
+    if (hitNumberTimer.current !== null) window.clearTimeout(hitNumberTimer.current);
+    hitNumberTimer.current = window.setTimeout(() => setHitNumber(null), 850);
+    setMessage(headshot ? "PLAYER HEADSHOT" : "PLAYER HIT");
+  }
+
   const fire = useCallback(() => {
     const now = performance.now();
     const stats = getWeaponStats(weapon);
@@ -1180,7 +1242,8 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     raycaster.current.setFromCamera(aim.current, camera);
     const live = targets.current.filter(t => !t.userData.dead);
     const hits = raycaster.current.intersectObjects(live, true);
-    const playerHits = mode === "battle"
+    const cameraConfirms = mode === "battle" && targetCheck.current && nativeCameraActive.current;
+    const playerHits = mode === "battle" && !cameraConfirms
       ? raycaster.current.intersectObjects(Array.from(remotePlayers.current.values()).filter(avatar => avatar.visible), true)
           .filter(hit => typeof hit.object.userData.remotePlayerId === "string")
       : [];
@@ -1203,6 +1266,10 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
           targetId: !playerHitFirst && mode === "survival" ? enemy?.userData.targetId : undefined
         }
       });
+    }
+    if (cameraConfirms) {
+      void confirmHit(stats);
+      return;
     }
     if (playerHitFirst && playerHit) {
       const victimId = String(playerHit.object.userData.remotePlayerId);

@@ -134,6 +134,12 @@ if (!appGradle.includes("io.github.sceneview:arsceneview:2.3.0")) {
     "dependencies {\n    implementation 'io.github.sceneview:arsceneview:2.3.0'"
   );
 }
+if (!appGradle.includes("com.google.mlkit:pose-detection")) {
+  appGradle = appGradle.replace(
+    "dependencies {",
+    "dependencies {\n    implementation 'com.google.mlkit:pose-detection:18.0.0-beta5'"
+  );
+}
 await writeFile(appGradlePath, appGradle);
 
 const wrapperPath = "android/gradle/wrapper/gradle-wrapper.properties";
@@ -153,4 +159,5 @@ const pluginSource = "native/android/RealStrikeARPlugin.kt";
 const pluginDestination = "android/app/src/main/java/com/realstrike/ar/RealStrikeARPlugin.kt";
 await mkdir(dirname(pluginDestination), { recursive: true });
 await copyFile(pluginSource, pluginDestination);
+await copyFile("native/android/PersonCheck.kt", "android/app/src/main/java/com/realstrike/ar/PersonCheck.kt");
 console.log("Applied native ARCore/SceneView integration and Android toolchain.");

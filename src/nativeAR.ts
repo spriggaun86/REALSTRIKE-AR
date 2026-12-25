@@ -13,7 +13,9 @@ export type NativeARTracking = {
 };
 
 export interface RealStrikeARPlugin {
-  isSupported(): Promise<{ supported: boolean; backend: string }>;
+  isSupported(): Promise<{ supported: boolean; backend: string; targetCheck?: boolean }>;
+  /** Is a visible person under this point of the camera view? */
+  checkTarget(point: { x: number; y: number }): Promise<{ result: "head" | "body" | "none" }>;
   startSession(): Promise<void>;
   stopSession(): Promise<void>;
   addListener(eventName: "cameraFrame", listener: (frame: NativeARFrame) => void): Promise<PluginListenerHandle>;
