@@ -111,3 +111,82 @@
 @media(max-width:900px){.rs-hub{grid-template-columns:1fr 1fr;grid-auto-rows:minmax(185px,auto)}.rs-card.solo{grid-row:span 2;min-height:390px}.rs-card.board{grid-column:1/-1;min-height:170px}}
 @media(max-width:560px){.rs-screen{gap:10px;padding:10px 12px max(12px,env(safe-area-inset-bottom))}.rs-top{flex-wrap:wrap}.rs-status{order:3;flex-basis:100%;text-align:left}.rs-hub{grid-template-columns:1fr 1fr;gap:8px}.rs-card{padding:11px;min-height:180px}.rs-card.solo{grid-row:span 2;min-height:370px}.rs-card.solo:after{top:13%;width:75%;height:62%;right:-4%}.rs-card>strong{font-size:25px}.rs-card.solo strong{font-size:42px}.rs-card.battle-card strong{font-size:21px}.rs-card.board{grid-column:1/-1}.rs-card .rs-row{flex-wrap:wrap}.rs-card .rs-btn{white-space:normal}.rs-squad{min-width:0;width:100%}}
 @media(orientation:landscape) and (max-height:520px){.rs-screen{gap:7px;padding-top:7px;padding-bottom:7px}.rs-top{min-height:38px}.rs-hub{grid-template-columns:1.15fr 1fr 1fr 1fr;gap:8px}.rs-card{padding:9px;gap:5px}.rs-card.solo{min-height:0}.rs-card.solo:after{top:0;height:65%}.rs-card>strong{font-size:24px}.rs-card.solo strong{font-size:38px}.rs-card em{font-size:8px}.rs-card .rs-row{margin-top:3px}.rs-chip{padding:6px 4px}.rs-btn{padding:8px 9px}.board li{padding:4px 0;font-size:10px}}
+
+
+/* Featured two-mode command lobby: cinematic cards, readable touch targets. */
+.rs-game-hub{
+  grid-template-columns:minmax(0,1.22fr) minmax(0,1.22fr) minmax(190px,.82fr);
+  grid-template-rows:minmax(270px,1fr) minmax(150px,.55fr);
+  align-content:stretch;
+}
+.rs-game-hub .rs-mode-card{
+  min-height:270px;justify-content:flex-end;gap:11px;padding:clamp(16px,2vw,25px);
+  background-color:#111923;border:1px solid #d9e4eb4a;box-shadow:0 18px 50px #0009,inset 0 1px #ffffff25;
+}
+.rs-game-hub .rs-mode-card:before{
+  opacity:.9;background:linear-gradient(0deg,#050a10 0%,#071019c9 27%,#07101916 78%),linear-gradient(120deg,#ffffff12,transparent 46%);
+}
+.rs-game-hub .rs-mode-card:after{
+  content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;opacity:.95;
+}
+.rs-game-hub .rs-survival-mode{
+  grid-column:1;grid-row:1 / span 2;
+  background:radial-gradient(ellipse at 66% 28%,#b85d3b88,transparent 42%),linear-gradient(145deg,#28313a,#101720 58%,#291b1b);
+}
+.rs-game-hub .rs-survival-mode:after{
+  background:
+    radial-gradient(ellipse at 70% 26%,#d9a06b22 0 12%,transparent 42%),
+    linear-gradient(112deg,transparent 0 42%,#080e17aa 43% 46%,transparent 47%),
+    linear-gradient(75deg,transparent 0 55%,#d5dbe022 56% 57%,transparent 58%);
+}
+.rs-game-hub .rs-battle-mode{
+  grid-column:2;grid-row:1 / span 2;
+  background:radial-gradient(ellipse at 64% 30%,#b14b42a8,transparent 43%),linear-gradient(145deg,#30333a,#111923 60%,#26191e);
+}
+.rs-game-hub .rs-battle-mode:after{
+  background:repeating-linear-gradient(132deg,transparent 0 34px,#ffffff08 35px 36px),radial-gradient(ellipse at 74% 32%,#f2c16b22,transparent 36%);
+}
+.rs-game-hub .rs-mode-card>span{position:relative;z-index:1;color:#f2c66a;font-size:10px;letter-spacing:2px}
+.rs-game-hub .rs-mode-card>strong{position:relative;z-index:1;max-width:95%;font-size:clamp(30px,3.5vw,52px);line-height:.95;letter-spacing:-1px}
+.rs-game-hub .rs-mode-card>em{position:relative;z-index:1;max-width:340px;font-size:12px;line-height:1.6;color:#d2dbe0;text-transform:none}
+.rs-game-hub .rs-mode-meta{position:relative;z-index:1;display:flex;align-items:center;flex-wrap:wrap;gap:7px;color:#c2cbd0;font-size:8px;letter-spacing:1px}
+.rs-game-hub .rs-mode-meta i{width:3px;height:3px;background:#e9bd5d;border-radius:50%}
+.rs-game-hub .rs-mode-footer{position:relative;z-index:1;display:flex;flex-direction:column;align-items:stretch;gap:9px;margin-top:5px}
+.rs-game-hub .rs-player-pick{display:flex;gap:5px}
+.rs-game-hub .rs-player-pick .rs-chip{flex:1;font-size:9px;white-space:nowrap;padding:9px 5px}
+.rs-game-hub .rs-mode-card .rs-btn{width:100%;padding:14px 12px;font-size:11px;letter-spacing:1.6px}
+.rs-game-hub .rs-party-card{grid-column:3;grid-row:1;justify-content:center;min-height:145px;background:linear-gradient(145deg,#1b2a35,#0a1119)}
+.rs-game-hub .rs-party-card>strong{font-size:clamp(18px,1.8vw,25px)}
+.rs-game-hub .rs-party-card>em{font-size:11px;line-height:1.5;text-transform:none;color:#b8c6ce}
+.rs-game-hub .rs-join-form{margin-top:8px}
+.rs-game-hub .rs-join-form input{font-size:11px;text-align:left;padding:10px 8px;letter-spacing:1px}
+.rs-game-hub .rs-join-form .rs-btn{padding:8px 12px}
+.rs-game-hub .board{grid-column:3;grid-row:2;min-height:130px}
+.rs-game-hub .board ol{max-height:125px}
+.rs-game-hub .board li{font-size:10px;padding:6px 0}
+@media(max-width:1000px){
+  .rs-game-hub{grid-template-columns:1fr 1fr;grid-template-rows:auto}
+  .rs-game-hub .rs-survival-mode{grid-column:1;grid-row:1;min-height:330px}
+  .rs-game-hub .rs-battle-mode{grid-column:2;grid-row:1;min-height:330px}
+  .rs-game-hub .rs-party-card{grid-column:1;grid-row:2}
+  .rs-game-hub .board{grid-column:2;grid-row:2}
+}
+@media(max-width:560px){
+  .rs-game-hub{grid-template-columns:minmax(0,1fr);gap:10px}
+  .rs-game-hub .rs-survival-mode,.rs-game-hub .rs-battle-mode{grid-column:1;grid-row:auto;min-height:300px}
+  .rs-game-hub .rs-party-card,.rs-game-hub .board{grid-column:1;grid-row:auto;min-height:145px}
+  .rs-game-hub .rs-mode-card>strong{font-size:36px}
+  .rs-game-hub .rs-mode-card>em{font-size:12px}
+  .rs-game-hub .rs-mode-footer{gap:8px}
+  .rs-game-hub .rs-player-pick .rs-chip{font-size:8px}
+}
+@media(orientation:landscape) and (max-height:560px){
+  .rs-game-hub{grid-template-columns:1.1fr 1.1fr .8fr;grid-template-rows:minmax(0,1fr);gap:8px}
+  .rs-game-hub .rs-survival-mode,.rs-game-hub .rs-battle-mode{grid-row:1;min-height:0}
+  .rs-game-hub .rs-party-card{grid-column:3;grid-row:1}
+  .rs-game-hub .board{display:none}
+  .rs-game-hub .rs-mode-card{padding:10px;gap:6px}
+  .rs-game-hub .rs-mode-card>strong{font-size:clamp(24px,3vw,36px)}
+  .rs-game-hub .rs-mode-footer{gap:5px}
+  .rs-game-hub .rs-mode-card .rs-btn{padding:9px}
+}
