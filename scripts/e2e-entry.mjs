@@ -84,7 +84,26 @@ try {
     assert.ok(Number.parseInt(initialHealth ?? "0", 10) > 0, "a new match starts with full health");
     await page.screenshot({ path: "shots/match.png" });
 
-
+    // AR is mandatory. Headless CI may not have a usable camera device.
+    // Keep the match in AR recovery rather than allowing a fake-range fallback.
+    const recovery = page.locator(".ar-recovery-overlay");
+    const retry = recovery.locator("button");
+    if (await recovery.isVisible().catch(() => false)) {
+      await retry.click();
+      await page.waitForTimeout(1200);
+    }
+    const cameraReady = await page.locator(".touch-btn.camera-toggle.active").isVisible().catch(() => false);
+    if (!cameraReady) {
+      await recovery.waitFor({ state: "visible", timeout: 5000 });
+      assert.match(await recovery.textContent(), /AR|CAMERA|REAL-WORLD/i);
+      assert.ok(await retry.isVisible(), "AR recovery offers a camera retry");
+      assert.equal(await page.locator(".ar-recovery-overlay").count(), 1, "camera failure stays in AR recovery");
+      assert.equal(await recovery.evaluate(el => getComputedStyle(el).pointerEvents), "auto", "AR recovery intercepts gameplay input until camera is ready");
+      await page.screenshot({ path: "shots/ar-recovery.png" });
+      await page.getByRole("button", { name: "Leave match" }).click();
+      await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
+      return;
+    }
 
     // Exercise the live HUD controls, not just the route into the match.
     const aimControl = page.locator(".aim-control-toggle");
@@ -119,18 +138,9 @@ try {
     assert.ok(await page.locator(".match-controls .weapon.selected").filter({ hasText: "WARDEN ASSAULT RIFLE" }).isVisible());
     assert.deepEqual(errors, []);
 
-    // Camera is opt-in: the 3D arena must stay visible until the player taps CAMERA.
-    const cameraButton = page.locator(".touch-btn.camera-toggle");
-    await cameraButton.waitFor({ state: "visible" });
-    await page.locator(".touch-btn.camera-toggle:not(.active)").waitFor();
-    const arenaBackground = await page.locator(".match-arena").evaluate(el => getComputedStyle(el).backgroundColor);
-    assert.notEqual(arenaBackground, "rgba(0, 0, 0, 0)", "the match arena has a visible fallback before camera permission");
-    await cameraButton.evaluate(el => el.click());
-    await page.locator(".touch-btn.camera-toggle.active").waitFor({ timeout: 12000 });
-    await cameraButton.evaluate(el => el.click());
-    await page.locator(".touch-btn.camera-toggle:not(.active)").waitFor();
-    await cameraButton.evaluate(el => el.click());
-    await page.locator(".touch-btn.camera-toggle.active").waitFor({ timeout: 8000 });
+    // The match remains AR-only: camera loss must show recovery, never a synthetic range.
+    assert.ok(await page.locator(".touch-btn.camera-toggle.active").isVisible());
+    assert.equal(await page.locator(".ar-recovery-overlay").count(), 0);
     await page.getByRole("button", { name: "Leave match" }).click();
     await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
   });
