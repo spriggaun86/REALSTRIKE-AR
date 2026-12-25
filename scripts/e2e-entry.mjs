@@ -56,11 +56,14 @@ try {
   await run("new player gets in and stays in", {}, async (page, calls) => {
     await visible(page, "YOU'RE IN");
     await page.waitForTimeout(1500);
-    assert.ok(await page.getByRole("button", { name: "CREATE SQUAD" }).isVisible());
+    await page.locator('[data-showroom="ready"]').waitFor({ timeout: 20000 });
+    await page.screenshot({ path: "shots/lobby.png" });
+    assert.ok(await page.getByRole("button", { name: /^START$/i }).isVisible());
     assert.ok(calls.includes("/auth/v1/signup") && calls.includes("/rest/v1/rpc/register_player"));
   });
   await run("solo goes straight into a match and can leave", {}, async page => {
-    await page.getByRole("button", { name: /SOLO/ }).click();
+    await page.getByRole("button", { name: /^SOLO$/i }).click();
+    await page.getByRole("button", { name: /^START$/i }).click();
     // Room creation and the active-room confirmation are asynchronous.
     await page.locator(".rs-guns").waitFor({ state: "visible", timeout: 15000 });
     assert.equal(await page.locator(".rs-gun.on").count(), 3);
@@ -101,7 +104,7 @@ try {
       assert.equal(await recovery.evaluate(el => getComputedStyle(el).pointerEvents), "auto", "AR recovery intercepts gameplay input until camera is ready");
       await page.screenshot({ path: "shots/ar-recovery.png" });
       await page.getByRole("button", { name: "Leave match" }).click();
-      await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
+      await page.getByRole("button", { name: /^START$/i }).waitFor();
       return;
     }
 
@@ -142,7 +145,18 @@ try {
     assert.ok(await page.locator(".touch-btn.camera-toggle.active").isVisible());
     assert.equal(await page.locator(".ar-recovery-overlay").count(), 0);
     await page.getByRole("button", { name: "Leave match" }).click();
-    await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
+    await page.getByRole("button", { name: /^START$/i }).waitFor();
+  });
+  await run("both modes create a squad room", {}, async page => {
+    for (const [mode, label] of [[/SURVIVAL OPS/i, "SQUAD CODE"], [/BATTLE ROYALE/i, "BATTLE ROYALE ROOM"]]) {
+      await page.getByRole("button", { name: mode }).click();
+      await page.getByRole("button", { name: /^2P$/i }).click();
+      await page.getByRole("button", { name: /^START$/i }).click();
+      await page.getByText(label).waitFor();
+      assert.match(await page.locator(".rs-code").textContent(), /^[A-Z2-9]{6}$/);
+      await page.getByRole("button", { name: /^LEAVE$/i }).click();
+      await page.getByRole("button", { name: /^START$/i }).waitFor();
+    }
   });
   await run("disabled guest sign-in is explained", { anonymousDisabled: true }, page => visible(page, "anonymous_provider_disabled"));
   await run("taken username is explained", { takenName: true }, page => visible(page, "THAT NAME IS TAKEN"));

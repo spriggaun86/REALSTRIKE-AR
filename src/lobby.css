@@ -111,3 +111,33 @@
 @media(max-width:900px){.rs-hub{grid-template-columns:1fr 1fr;grid-auto-rows:minmax(185px,auto)}.rs-card.solo{grid-row:span 2;min-height:390px}.rs-card.board{grid-column:1/-1;min-height:170px}}
 @media(max-width:560px){.rs-screen{gap:10px;padding:10px 12px max(12px,env(safe-area-inset-bottom))}.rs-top{flex-wrap:wrap}.rs-status{order:3;flex-basis:100%;text-align:left}.rs-hub{grid-template-columns:1fr 1fr;gap:8px}.rs-card{padding:11px;min-height:180px}.rs-card.solo{grid-row:span 2;min-height:370px}.rs-card.solo:after{top:13%;width:75%;height:62%;right:-4%}.rs-card>strong{font-size:25px}.rs-card.solo strong{font-size:42px}.rs-card.battle-card strong{font-size:21px}.rs-card.board{grid-column:1/-1}.rs-card .rs-row{flex-wrap:wrap}.rs-card .rs-btn{white-space:normal}.rs-squad{min-width:0;width:100%}}
 @media(orientation:landscape) and (max-height:520px){.rs-screen{gap:7px;padding-top:7px;padding-bottom:7px}.rs-top{min-height:38px}.rs-hub{grid-template-columns:1.15fr 1fr 1fr 1fr;gap:8px}.rs-card{padding:9px;gap:5px}.rs-card.solo{min-height:0}.rs-card.solo:after{top:0;height:65%}.rs-card>strong{font-size:24px}.rs-card.solo strong{font-size:38px}.rs-card em{font-size:8px}.rs-card .rs-row{margin-top:3px}.rs-chip{padding:6px 4px}.rs-btn{padding:8px 9px}.board li{padding:4px 0;font-size:10px}}
+
+/* Console-shooter lobby: menu left, weapon centre stage, mode and START right. */
+.rs-lobby{position:relative;z-index:1;flex:1;min-height:0;display:grid;grid-template-columns:minmax(130px,190px) minmax(0,1fr) minmax(170px,240px);grid-template-rows:minmax(0,1fr);gap:12px}
+.rs-menu,.rs-play,.rs-stage{min-height:0;display:flex;flex-direction:column;gap:8px}
+.rs-menu-item,.rs-mode{border:0;border-left:3px solid #ffffff30;background:linear-gradient(90deg,#1c2733f2,#1c273355);color:#fff;text-align:left;padding:10px 12px;font-weight:900;letter-spacing:2px}
+.rs-menu-item[aria-pressed=true],.rs-mode[aria-pressed=true]{border-left-color:#f1bd59;background:linear-gradient(90deg,#5a431ccc,#5a431c33)}
+.rs-join{margin-top:auto;display:flex;flex-direction:column;gap:6px}
+.rs-join small{font-size:9px;letter-spacing:2px;color:#f1bd59}
+.rs-ranks{flex:1;min-height:0;overflow:auto;background:#0b111bd9;padding:4px 8px}
+.rs-ranks ol{list-style:none;margin:0;padding:0}
+.rs-ranks li{display:grid;grid-template-columns:18px 1fr auto;font-size:11px;padding:4px 0;border-bottom:1px solid #ffffff18}
+.rs-ranks li b{color:#f1bd59}.rs-ranks li span{text-transform:none;overflow:hidden;text-overflow:ellipsis}
+.rs-ranks em{font-size:9px;color:#9aa6ba}
+.rs-showroom{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;background:radial-gradient(ellipse 60% 12% at 50% 84%,#f1bd5940,transparent 70%)}
+.rs-showroom-stage{position:relative;flex:1;min-height:0;touch-action:none;cursor:grab}
+.rs-showroom-stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.rs-showroom p{position:absolute;inset:0;margin:auto;height:14px;text-align:center;font-size:10px;letter-spacing:2px;color:#9aa6ba;pointer-events:none}
+.rs-showroom>strong{text-align:center;font-size:18px;font-style:italic;letter-spacing:3px}
+.rs-weapon-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.rs-weapon-tabs button{border:1px solid #ffffff2c;background:#0b111bcc;color:#c1cbd2;font-size:9px!important;letter-spacing:1px;padding:7px 4px}
+.rs-weapon-tabs button[aria-pressed=true]{border-color:#f1bd59;color:#f1bd59}
+.rs-play{justify-content:flex-end}
+.rs-mode strong{display:block;font-size:17px;font-style:italic}
+.rs-mode small{font-size:8px;letter-spacing:1px;color:#c1cbd2}
+.rs-sizes{display:flex;gap:5px}
+.rs-sizes .rs-chip[aria-pressed=true]{background:#f1bd59;border-color:#f1bd59;color:#17130d}
+.rs-start{border:0;background:linear-gradient(180deg,#ffd25a,#f09a18);color:#17120a;font-size:28px!important;font-weight:900;font-style:italic;letter-spacing:6px;padding:14px;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
+.rs-start:disabled{opacity:.5}
+@media(orientation:portrait){.rs-lobby{flex:none;grid-template-columns:minmax(0,1fr);grid-template-rows:auto}.rs-stage{order:1;height:320px}.rs-play{order:2}.rs-menu{order:3}}
+@media(orientation:landscape) and (max-height:420px){.rs-lobby{gap:8px}.rs-menu,.rs-play{gap:5px;overflow:auto}.rs-menu-item,.rs-mode{padding:6px 10px}.rs-mode strong{font-size:14px}.rs-start{font-size:22px!important;padding:9px}.rs-showroom>strong{font-size:13px}.rs-screen input{padding:6px}.rs-join .rs-btn{padding:7px}}
