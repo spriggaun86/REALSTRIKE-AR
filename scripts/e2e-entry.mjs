@@ -56,28 +56,107 @@ try {
   await run("new player gets in and stays in", {}, async (page, calls) => {
     await visible(page, "YOU'RE IN");
     await page.waitForTimeout(1500);
-    assert.ok(await page.getByRole("button", { name: /DEPLOY SQUAD/ }).isVisible());
-    assert.ok(await page.getByRole("button", { name: /FIND A MATCH/ }).isVisible());
-    assert.ok(await page.getByText("SURVIVAL OPS").isVisible());
-    assert.ok(await page.getByText("BATTLE ROYALE").isVisible());
-    assert.equal(await page.getByRole("button", { name: /SOLO/ }).count(), 0, "lobby does not offer an offline or solo mode");
+    await page.locator('[data-showroom="ready"]').waitFor({ timeout: 20000 });
+    await page.screenshot({ path: "shots/lobby.png" });
+    assert.ok(await page.getByRole("button", { name: /^START$/i }).isVisible());
     assert.ok(calls.includes("/auth/v1/signup") && calls.includes("/rest/v1/rpc/register_player"));
   });
-  await run("both online modes create squad rooms", {}, async page => {
-    await page.getByRole("button", { name: /DEPLOY SQUAD/ }).click();
-    await page.getByText("SQUAD CODE").waitFor();
-    assert.match(await page.locator(".rs-code").textContent(), /^[A-Z2-9]{6}$/);
-    assert.ok(await page.getByRole("button", { name: "WAITING FOR PLAYERS" }).isVisible());
-    await page.getByRole("button", { name: "LEAVE" }).click();
-    await page.getByRole("button", { name: /FIND A MATCH/ }).waitFor();
-
-    await page.getByRole("button", { name: /FIND A MATCH/ }).click();
-    await page.getByText("BATTLE ROYALE ROOM").waitFor();
-    assert.match(await page.locator(".rs-code").textContent(), /^[A-Z2-9]{6}$/);
-    assert.ok(await page.getByRole("button", { name: "WAITING FOR PLAYERS" }).isVisible());
+  await run("solo goes straight into a match and can leave", {}, async page => {
+    await page.getByRole("button", { name: /^SOLO$/i }).click();
+    await page.getByRole("button", { name: /^START$/i }).click();
+    // Room creation and the active-room confirmation are asynchronous.
+    await page.locator(".rs-guns").waitFor({ state: "visible", timeout: 15000 });
+    assert.equal(await page.locator(".rs-gun.on").count(), 3);
+    assert.deepEqual(
+      await page.locator(".rs-gun.on strong").allTextContents(),
+      ["VIPER PISTOL", "WARDEN ASSAULT RIFLE", "LONGBOW SNIPER"]
+    );
+    // The armory now has three weapon slots; do not wait for the old ten-image catalogue.
+    await page.locator(".rs-gun.on").first().waitFor({ state: "visible" });
     assert.deepEqual(errors, []);
-    await page.screenshot({ path: "shots/two-mode-lobby.png" });
-    await page.getByRole("button", { name: "LEAVE" }).click();
+    await page.screenshot({ path: "shots/armory.png" });
+    await page.getByRole("button", { name: "DEPLOY" }).click();
+    await page.waitForTimeout(1200);
+    await page.locator('.match-app[data-survival-assets="ready"]').waitFor({ timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Capture the match while the spawn grace period is active; the survival
+    // mode is expected to punish a player who stands still during the later
+    // reload/controls checks.
+    const initialHealth = await page.locator(".health strong").textContent();
+    assert.ok(Number.parseInt(initialHealth ?? "0", 10) > 0, "a new match starts with full health");
+    await page.screenshot({ path: "shots/match.png" });
+
+    // AR is mandatory. Headless CI may not have a usable camera device.
+    // Keep the match in AR recovery rather than allowing a fake-range fallback.
+    const recovery = page.locator(".ar-recovery-overlay");
+    const retry = recovery.locator("button");
+    if (await recovery.isVisible().catch(() => false)) {
+      await retry.click();
+      await page.waitForTimeout(1200);
+    }
+    const cameraReady = await page.locator(".touch-btn.camera-toggle.active").isVisible().catch(() => false);
+    if (!cameraReady) {
+      await recovery.waitFor({ state: "visible", timeout: 5000 });
+      assert.match(await recovery.textContent(), /AR|CAMERA|REAL-WORLD/i);
+      assert.ok(await retry.isVisible(), "AR recovery offers a camera retry");
+      assert.equal(await page.locator(".ar-recovery-overlay").count(), 1, "camera failure stays in AR recovery");
+      assert.equal(await recovery.evaluate(el => getComputedStyle(el).pointerEvents), "auto", "AR recovery intercepts gameplay input until camera is ready");
+      await page.screenshot({ path: "shots/ar-recovery.png" });
+      await page.getByRole("button", { name: "Leave match" }).click();
+      await page.getByRole("button", { name: /^START$/i }).waitFor();
+      return;
+    }
+
+    // Exercise the live HUD controls, not just the route into the match.
+    const aimControl = page.locator(".aim-control-toggle");
+    await aimControl.click();
+    assert.match(await aimControl.textContent(), /PHONE TILT/);
+    await aimControl.click();
+    assert.match(await aimControl.textContent(), /JOYSTICK/);
+
+    const aimButton = page.locator(".touch-btn.aim");
+    await aimButton.click();
+    assert.ok(await aimButton.evaluate(el => el.classList.contains("active")));
+    await aimButton.click();
+    assert.ok(!(await aimButton.evaluate(el => el.classList.contains("active"))));
+
+    const ammo = page.locator(".match-ammo-row strong");
+    const beforeShot = await ammo.textContent();
+    await page.locator(".touch-btn.shoot").click();
+    await page.waitForTimeout(250);
+    assert.notEqual(await ammo.textContent(), beforeShot, "firing consumes ammunition");
+
+    const grenade = page.locator(".touch-btn.grenade");
+    await grenade.click();
+    await page.locator(".grenade-projectile").waitFor({ state: "visible" });
+    await page.waitForTimeout(650);
+    await page.locator(".grenade-projectile").waitFor({ state: "hidden" });
+
+    await page.getByRole("button", { name: /WARDEN ASSAULT RIFLE/ }).click();
+    // The ammo label can be compressed by the landscape HUD flex layout.
+    // Verify the selected weapon slot and its magazine value instead.
+    await page.locator(".match-controls .weapon.selected").filter({ hasText: "WARDEN ASSAULT RIFLE" }).waitFor();
+    await page.waitForFunction(() => document.querySelector(".match-ammo-row strong")?.textContent?.trim() === "30 / 30");
+    assert.ok(await page.locator(".match-controls .weapon.selected").filter({ hasText: "WARDEN ASSAULT RIFLE" }).isVisible());
+    assert.deepEqual(errors, []);
+
+    // The match remains AR-only: camera loss must show recovery, never a synthetic range.
+    assert.ok(await page.locator(".touch-btn.camera-toggle.active").isVisible());
+    assert.equal(await page.locator(".ar-recovery-overlay").count(), 0);
+    await page.getByRole("button", { name: "Leave match" }).click();
+    await page.getByRole("button", { name: /^START$/i }).waitFor();
+  });
+  await run("both modes create a squad room", {}, async page => {
+    for (const [mode, label] of [[/SURVIVAL OPS/i, "SQUAD CODE"], [/BATTLE ROYALE/i, "BATTLE ROYALE ROOM"]]) {
+      await page.getByRole("button", { name: mode }).click();
+      await page.getByRole("button", { name: /^2P$/i }).click();
+      await page.getByRole("button", { name: /^START$/i }).click();
+      await page.getByText(label).waitFor();
+      assert.match(await page.locator(".rs-code").textContent(), /^[A-Z2-9]{6}$/);
+      await page.getByRole("button", { name: /^LEAVE$/i }).click();
+      await page.getByRole("button", { name: /^START$/i }).waitFor();
+    }
   });
   await run("disabled guest sign-in is explained", { anonymousDisabled: true }, page => visible(page, "anonymous_provider_disabled"));
   await run("taken username is explained", { takenName: true }, page => visible(page, "THAT NAME IS TAKEN"));

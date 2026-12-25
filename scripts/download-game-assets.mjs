@@ -2,7 +2,6 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 const assets = [
-  ["public/models/characters/military-male-01.glb", "https://models.codelove.in/models/military-male-01.glb", 1500000],
   ["public/models/zombies/zombie-male.glb", "https://models.codelove.in/library/q-animated-characters/zombie-male.glb", 1024],
   ["public/models/zombies/zombie-female.glb", "https://models.codelove.in/library/q-animated-characters/zombie-female.glb", 1024],
   // Higher-detail, CC0 first-person weapon models. All are +Y up and muzzle +Z.
@@ -51,9 +50,6 @@ for (const [path, url, minimumSize] of assets) {
   }
   if (lastError) throw new Error(`Could not download required game asset ${path}: ${lastError.message}`);
 }
-
-await mkdir("public/models/characters", { recursive: true });
-await writeFile("public/models/characters/ASSET-SOURCES.txt", `Male Soldier 01 by CodeLove — MIT License, commercial use allowed.\nhttps://models.codelove.in/models/military-male-01/\n15,387 triangles, 80-bone biped rig, 5 materials, 10 embedded 1024px textures, 10 animation clips.\nThe GLB is bundled locally; no runtime asset CDN is required.\n`);
 
 await writeFile("public/models/zombies/ASSET-SOURCES.txt", `Zombie Male and Zombie Female rigged models: CC0 1.0
 https://models.codelove.in/models/q-animated-characters-zombie-male/

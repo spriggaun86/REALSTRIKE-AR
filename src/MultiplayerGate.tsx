@@ -3,7 +3,8 @@ import type { Session, RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 const Game = lazy(() => import("./App").then(({ Game }) => ({ default: Game })));
 const Armory = lazy(() => import("./Armory"));
-import type { Weapon } from "./weapons";
+import { ALL_WEAPONS, WEAPONS, type Weapon } from "./weapons";
+const Showroom = lazy(() => import("./Showroom"));
 import "./lobby.css";
 
 type Room = { id: string; room_code: string; mode: "survival" | "battle_royale" | "duel"; status: string; host_user_id: string; max_players: number };
@@ -25,6 +26,10 @@ export default function MultiplayerGate() {
   const [usernameInput, setUsernameInput] = useState("");
   const [room, setRoom] = useState<Room | null>(null);
   const [squadSize, setSquadSize] = useState(2);
+  const [mode, setMode] = useState<"survival" | "duel">("survival");
+  const [preview, setPreview] = useState<Weapon>("machinegun");
+  const [gunsmith, setGunsmith] = useState(false);
+  const [showRanks, setShowRanks] = useState(false);
   const [online, setOnline] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("CHOOSE YOUR CALLSIGN TO ENTER");
@@ -296,6 +301,13 @@ export default function MultiplayerGate() {
   const canDeploy = !!room && online === room.max_players && (room.mode !== "duel" || online >= 2);
   const status = <p role="status" aria-live="polite" className={notice.includes("FAILED") || notice.includes("NOT AVAILABLE") || notice.includes("MUST BE") ? "rs-status bad" : "rs-status"}>{notice}</p>;
 
+  // Battle Royale needs at least two players; Survival can be played alone.
+  const matchSize = mode === "duel" ? Math.max(2, squadSize) : squadSize;
+
+  if (gunsmith && !room) return <Suspense fallback={<main className="rs-screen"><p>LOADING GUNSMITH…</p></main>}>
+    <Armory deployLabel="SAVE" onDeploy={() => setGunsmith(false)} onBack={() => setGunsmith(false)} />
+  </Suspense>;
+
   if (launched && room && !loadout) return <Suspense fallback={<main className="rs-screen" role="status"><div className="rs-logo">REAL<b>STRIKE</b></div><p>LOADING ARMORY…</p></main>}>
     <Armory onDeploy={setLoadout} onBack={() => void leaveRoom()} />
   </Suspense>;
@@ -330,35 +342,29 @@ export default function MultiplayerGate() {
       <h1>ENTER THE ARENA</h1>
       <input value={usernameInput} onChange={e => setUsernameInput(e.target.value)} placeholder="e.g. ShadowRift" aria-label="Player username" maxLength={16} autoCapitalize="none" autoCorrect="off" />
       <button type="submit" className="rs-btn" disabled={busy}>{busy ? "CONNECTING..." : "ENTER THE FIELD"}</button>
-    </form> : <div className="rs-hub rs-game-hub">
-      <section className="rs-card rs-mode-card rs-survival-mode">
-        <span>MODE 01 / CO-OP SURVIVAL</span><strong>SURVIVAL OPS</strong><em>Hold the line against escalating zombie and drone waves.</em>
-        <div className="rs-mode-meta"><b>ONLINE SQUAD</b><i /> <b>2–4 OPERATORS</b><i /> <b>WAVE SCORE</b></div>
-        <div className="rs-mode-footer">
-          <div className="rs-row rs-player-pick">{[2, 3, 4].map(n => <button key={n} className={squadSize === n ? "rs-chip on" : "rs-chip"} onClick={() => setSquadSize(n)}>{n} PLAYERS</button>)}</div>
-          <button className="rs-btn" disabled={busy} onClick={() => void createRoom("survival", squadSize)}>{busy ? "CONNECTING..." : "DEPLOY SQUAD  →"}</button>
-        </div>
-      </section>
-      <section className="rs-card rs-mode-card rs-battle-mode">
-        <span>MODE 02 / ONLINE PVP</span><strong>BATTLE ROYALE</strong><em>Build your squad. Enter the arena. Be the last team standing.</em>
-        <div className="rs-mode-meta"><b>LIVE MULTIPLAYER</b><i /> <b>2–4 OPERATORS</b><i /> <b>LAST TEAM ALIVE</b></div>
-        <div className="rs-mode-footer">
-          <div className="rs-row rs-player-pick">{[2, 3, 4].map(n => <button key={n} className={squadSize === n ? "rs-chip on" : "rs-chip"} onClick={() => setSquadSize(n)}>{n} PLAYERS</button>)}</div>
-          <button className="rs-btn" disabled={busy} onClick={() => void createRoom("duel", squadSize)}>{busy ? "CONNECTING..." : "FIND A MATCH  →"}</button>
-        </div>
-      </section>
-      <section className="rs-card rs-party-card">
-        <span>SQUAD ACCESS</span><strong>JOIN YOUR TEAM</strong><em>Have a room code? Enter it to join your squad.</em>
-        <form className="rs-row rs-join-form" onSubmit={joinRoom}>
-          <input value={code} onChange={e => setCode(e.target.value.toUpperCase().slice(0, 6))} placeholder="ENTER 6-DIGIT CODE" aria-label="Room code" maxLength={6} />
+    </form> : <div className="rs-lobby">
+      <nav className="rs-menu" aria-label="Lobby menu">
+        <button className="rs-menu-item" onClick={() => setGunsmith(true)}>GUNSMITH</button>
+        <button className="rs-menu-item" aria-pressed={showRanks} onClick={() => { setShowRanks(value => !value); void refreshLeaderboard(); }}>LEADERBOARD</button>
+        {showRanks ? <section className="rs-ranks">
+          <ol>{leaderboard.map((player, index) => <li key={player.username}><b>{index + 1}</b><span>{player.username}</span><strong>{Number(player.total_kills).toLocaleString()}</strong></li>)}</ol>
+          {!leaderboard.length && <em>NO RANKED PLAYERS YET</em>}
+        </section> : <form className="rs-join" onSubmit={joinRoom}>
+          <small>JOIN A SQUAD</small>
+          <input value={code} onChange={e => setCode(e.target.value.toUpperCase().slice(0, 6))} placeholder="ROOM CODE" aria-label="Room code" maxLength={6} />
           <button className="rs-btn ghost" disabled={busy || code.length !== 6}>JOIN</button>
-        </form>
+        </form>}
+      </nav>
+      <section className="rs-stage">
+        <Suspense fallback={<div className="rs-showroom"><p>LOADING WEAPON…</p></div>}><Showroom weapon={preview} /></Suspense>
+        <div className="rs-weapon-tabs">{ALL_WEAPONS.map(w => <button key={w} aria-pressed={preview === w} onClick={() => setPreview(w)}>{WEAPONS[w].label}</button>)}</div>
       </section>
-      <section className="rs-card board">
-        <div className="rs-row between"><span>GLOBAL TOP OPERATORS</span><button className="rs-chip" onClick={() => void refreshLeaderboard()}>↻</button></div>
-        <ol>{leaderboard.map((player, index) => <li key={player.username}><b>{String(index + 1).padStart(2,"0")}</b><span>{player.username}</span><strong>{Number(player.total_kills).toLocaleString()}</strong></li>)}</ol>
-        <em>Ranked by confirmed eliminations.</em>
-      </section>
+      <aside className="rs-play">
+        <button className="rs-mode" aria-pressed={mode === "survival"} onClick={() => setMode("survival")}><strong>SURVIVAL OPS</strong><small>ZOMBIE AND DRONE WAVES</small></button>
+        <button className="rs-mode" aria-pressed={mode === "duel"} onClick={() => setMode("duel")}><strong>BATTLE ROYALE</strong><small>FIGHT NEARBY PLAYERS</small></button>
+        <div className="rs-sizes">{(mode === "duel" ? [2, 3, 4] : [1, 2, 3, 4]).map(n => <button key={n} className="rs-chip" aria-pressed={matchSize === n} onClick={() => setSquadSize(n)}>{n === 1 ? "SOLO" : n + "P"}</button>)}</div>
+        <button className="rs-start" disabled={busy} onClick={() => void createRoom(mode, matchSize)}>{busy ? "CONNECTING..." : "START"}</button>
+      </aside>
     </div>}
   </main>;
 }

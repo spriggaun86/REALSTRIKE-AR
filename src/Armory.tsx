@@ -10,7 +10,7 @@ function savedLoadout(): Weapon[] {
   return DEFAULT_LOADOUT;
 }
 
-export default function Armory({ onDeploy, onBack }: { onDeploy: (loadout: Weapon[]) => void; onBack: () => void }) {
+export default function Armory({ onDeploy, onBack, deployLabel = "DEPLOY" }: { onDeploy: (loadout: Weapon[]) => void; onBack: () => void; deployLabel?: string }) {
   const [picked, setPicked] = useState<Weapon[]>(savedLoadout);
   const [customWeapon, setCustomWeapon] = useState<Weapon>(() => savedLoadout()[0]);
   const [attachments, setAttachments] = useState<Record<Weapon, WeaponAttachments>>(() =>
@@ -34,7 +34,7 @@ export default function Armory({ onDeploy, onBack }: { onDeploy: (loadout: Weapo
       <button className="rs-btn" disabled={picked.length !== 3} onClick={() => {
         try { localStorage.setItem(KEY, JSON.stringify(picked)); } catch { /* storage unavailable */ }
         onDeploy(picked);
-      }}>DEPLOY</button>
+      }}>{deployLabel}</button>
     </header>
     <div className="rs-guns">
       {ALL_WEAPONS.map(w => <button key={w} className={(picked.includes(w) ? "rs-gun on" : "rs-gun") + (customWeapon === w ? " customizing" : "")} aria-pressed={picked.includes(w)} onClick={() => { setCustomWeapon(w); toggle(w); }}>
