@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
 import { addDrone, addZombie, loadDrone, loadZombies, setDroneMotion, setZombieMotion } from "./zombies";
-import { muzzlePosition, setupGunLighting, shotEffects } from "./gunfx";
+import { muzzlePosition, setupGunLighting, shotEffects, tracer, TRACER } from "./gunfx";
 import { buildSoldier, walkSoldier } from "./soldier";
 import { stepEnemyAI } from "./enemyAI";
 import { DEFAULT_LOADOUT, getWeaponStats, loadArms, loadGun, playGunAnimation, syncGunToHands, updateGunAnimations, type Weapon } from "./weapons";
@@ -122,6 +122,27 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
   const [aimPoint, setAimPoint] = useState({ x: 50, y: 50 });
   const [wave, setWave] = useState(1);
   const [kills, setKills] = useState(0);
+  const lastShotSent = useRef(0);
+  const streak = useRef({ kills: 0, count: 0, at: 0 });
+  const [streakBanner, setStreakBanner] = useState("");
+  const [killFeed, setKillFeed] = useState<{ key: number; text: string }[]>([]);
+  // Two or more kills within four seconds of each other earn a callout.
+  useEffect(() => {
+    const gained = kills - streak.current.kills;
+    streak.current.kills = kills;
+    if (gained <= 0) { if (kills === 0) { streak.current.count = 0; setStreakBanner(""); setKillFeed([]); } return; }
+    const now = performance.now();
+    streak.current.count = now - streak.current.at < 4000 ? streak.current.count + gained : gained;
+    streak.current.at = now;
+    const count = streak.current.count;
+    if (count < 2) return;
+    setStreakBanner(count === 2 ? "DOUBLE KILL" : count === 3 ? "TRIPLE KILL" : count === 4 ? "QUAD KILL" : "UNSTOPPABLE ×" + count);
+  }, [kills]);
+  useEffect(() => {
+    if (!streakBanner) return;
+    const timer = window.setTimeout(() => setStreakBanner(""), 1600);
+    return () => window.clearTimeout(timer);
+  }, [streakBanner, kills]);
 
   useEffect(() => {
     if (!channel) return;
@@ -147,6 +168,32 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       }
     };
     channel.on("broadcast", { event: "pve_hit" }, message => applyRemoteHit(message.payload as { targetId?: string; damage?: number; playerId?: string }));
+
+    // Draw other players' rounds. Devices do not share an AR coordinate system,
+    // so a tracer is aimed at what was hit, or along the shooter's GPS heading.
+    channel.on("broadcast", { event: "player_shot" }, message => {
+      const payload = message.payload as { shooterId?: string; mode?: Mode; targetPlayerId?: string; targetId?: string };
+      if (!payload.shooterId || payload.shooterId === playerId) return;
+      const shooter = remotePlayers.current.get(payload.shooterId);
+      const scene = sceneRef.current;
+      const camera = cameraRef.current;
+      if (!shooter?.visible || !scene || !camera) return;
+      const from = shooter.position.clone();
+      from.y += 1.3;
+      let to: THREE.Vector3 | null = null;
+      if (payload.targetPlayerId === playerId) {
+        to = camera.getWorldPosition(new THREE.Vector3());
+        to.y -= 0.25;
+      } else if (payload.targetPlayerId) {
+        const victim = remotePlayers.current.get(payload.targetPlayerId);
+        if (victim) { to = victim.position.clone(); to.y += 1.2; }
+      } else if (payload.targetId) {
+        const enemy = targets.current.find(item => item.userData.targetId === payload.targetId);
+        if (enemy) { to = enemy.position.clone(); to.y += 1.2; }
+      }
+      to ??= from.clone().add(new THREE.Vector3(0, 0, -18).applyQuaternion(shooter.quaternion));
+      tracer(scene, from, to, payload.mode === "battle" ? TRACER.enemy : TRACER.squad);
+    });
 
     channel.on("broadcast", { event: "pvp_hit" }, message => {
       const payload = message.payload as { targetPlayerId?: string; shooterId?: string; damage?: number };
@@ -194,6 +241,15 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       const payload = message.payload as { victimId?: string; killerId?: string };
       if (!payload.victimId || processedEliminations.current.has(payload.victimId)) return;
       processedEliminations.current.add(payload.victimId);
+      const callsign = (id?: string) => {
+        if (id === playerId) return "YOU";
+        const entry = Object.values(channel.presenceState()).flat()
+          .find(item => (item as { user_id?: string }).user_id === id) as { username?: string } | undefined;
+        return entry?.username ?? "OPERATOR";
+      };
+      const line = { key: performance.now(), text: callsign(payload.killerId) + " ▸ " + callsign(payload.victimId) };
+      setKillFeed(feed => [...feed.slice(-2), line]);
+      window.setTimeout(() => setKillFeed(feed => feed.filter(item => item.key !== line.key)), 4000);
       if (payload.victimId !== playerId) {
         const victim = remotePlayers.current.get(payload.victimId);
         if (victim) {
@@ -1124,6 +1180,20 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     const muzzle = weaponView.current ? muzzlePosition(weaponView.current, camera) : camera.getWorldPosition(new THREE.Vector3());
     const shotEnd = firstHit?.point.clone() ?? camera.position.clone().addScaledVector(raycaster.current.ray.direction, 22);
     shotEffects(scene, camera, muzzle, shotEnd, !!firstHit);
+    // Automatic fire shares about every third round, to stay within realtime message limits.
+    if (channel && playerId && now - lastShotSent.current >= 250) {
+      lastShotSent.current = now;
+      const enemy = hits[0]?.object.userData.target || hits[0]?.object.parent;
+      void channel.send({
+        type: "broadcast",
+        event: "player_shot",
+        payload: {
+          shooterId: playerId, mode,
+          targetPlayerId: playerHitFirst ? String(playerHit.object.userData.remotePlayerId) : undefined,
+          targetId: !playerHitFirst && mode === "survival" ? enemy?.userData.targetId : undefined
+        }
+      });
+    }
     if (playerHitFirst && playerHit) {
       const victimId = String(playerHit.object.userData.remotePlayerId);
       const isHeadshot = playerHit.object.userData.hitZone === "head";
@@ -1378,6 +1448,9 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
       </div>
       {aimMode && getWeaponStats(weapon).scope && <div className="sniper-scope" aria-label="Sniper scope, approximately four-times virtual magnification"><div className="scope-reticle"><i /><b /><em /></div><span className="scope-magnification">4× OPTIC</span><span className="scope-range">RANGE VIEW</span></div>}
       <div className="crosshair" style={{ left: aimPoint.x + "%", top: aimPoint.y + "%" }}><span /><span /></div>
+      {hitNumber && <div key={"mark" + hitNumber.key} className={hitNumber.headshot ? "hit-marker headshot" : "hit-marker"} style={{ left: aimPoint.x + "%", top: aimPoint.y + "%" }} aria-hidden="true" />}
+      {streakBanner && <div key={streakBanner} className="streak-banner" role="status">{streakBanner}</div>}
+      {killFeed.length > 0 && <ul className="kill-feed">{killFeed.map(item => <li key={item.key}>{item.text}</li>)}</ul>}
       {incomingFlash && <div className="incoming-damage-flash" aria-label="You have been hit" />}
       {hitNumber && <div key={hitNumber.key} className={hitNumber.headshot ? "damage-number headshot" : "damage-number"} style={{left: hitNumber.left + "%", top: hitNumber.top + "%"}}><strong>{hitNumber.damage}</strong><small>{hitNumber.headshot ? "HEADSHOT" : "DAMAGE"}</small></div>}
       {damageArrow && <div className="damage-arrow" style={{ left: damageArrow.left + "%", top: damageArrow.top + "%", transform: `translate(-50%,-50%) rotate(${damageArrow.angle}deg)` }} aria-label="Incoming damage direction"><span /></div>}
