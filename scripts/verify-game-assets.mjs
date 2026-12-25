@@ -49,6 +49,7 @@ async function inspect(file, requiredAnimations = [], minimumBytes = 1024, quali
   console.log(`[assets] OK ${file} (${(info.size / 1024).toFixed(0)} KB, ${triangles.toLocaleString()} triangles, ${meshCount} meshes, ${materials} materials, ${animations.length} clips)`);
 }
 
+await inspect("public/models/characters/military-male-01.glb", [/idle/i, /walk/i, /run/i], 1500000, { minimumTriangles: 15000, minimumMaterials: 5, minimumMeshes: 1 });
 await inspect("public/models/zombies/zombie-male.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
 await inspect("public/models/zombies/zombie-female.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
 await inspect("public/models/drone.glb", [/^idle$/i, /^attack$/i, /^hit$/i]);
