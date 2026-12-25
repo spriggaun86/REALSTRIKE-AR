@@ -84,7 +84,10 @@ try {
     assert.ok(Number.parseInt(initialHealth ?? "0", 10) > 0, "a new match starts with full health");
     await page.screenshot({ path: "shots/match.png" });
 
-
+    // AR is mandatory: explicitly start the real camera before interacting with the HUD.
+    await page.locator(".ar-recovery-overlay button").click();
+    await page.locator(".ar-recovery-overlay").waitFor({ state: "hidden", timeout: 12000 });
+    await page.locator(".touch-btn.camera-toggle.active").waitFor();
 
     // Exercise the live HUD controls, not just the route into the match.
     const aimControl = page.locator(".aim-control-toggle");
@@ -119,18 +122,9 @@ try {
     assert.ok(await page.locator(".match-controls .weapon.selected").filter({ hasText: "WARDEN ASSAULT RIFLE" }).isVisible());
     assert.deepEqual(errors, []);
 
-    // Camera is opt-in: the 3D arena must stay visible until the player taps CAMERA.
-    const cameraButton = page.locator(".touch-btn.camera-toggle");
-    await cameraButton.waitFor({ state: "visible" });
-    await page.locator(".touch-btn.camera-toggle:not(.active)").waitFor();
-    const arenaBackground = await page.locator(".match-arena").evaluate(el => getComputedStyle(el).backgroundColor);
-    assert.notEqual(arenaBackground, "rgba(0, 0, 0, 0)", "the match arena has a visible fallback before camera permission");
-    await cameraButton.evaluate(el => el.click());
-    await page.locator(".touch-btn.camera-toggle.active").waitFor({ timeout: 12000 });
-    await cameraButton.evaluate(el => el.click());
-    await page.locator(".touch-btn.camera-toggle:not(.active)").waitFor();
-    await cameraButton.evaluate(el => el.click());
-    await page.locator(".touch-btn.camera-toggle.active").waitFor({ timeout: 8000 });
+    // The match remains AR-only: camera loss must show recovery, never a synthetic range.
+    assert.ok(await page.locator(".touch-btn.camera-toggle.active").isVisible());
+    assert.equal(await page.locator(".ar-recovery-overlay").count(), 0);
     await page.getByRole("button", { name: "Leave match" }).click();
     await page.getByRole("button", { name: "CREATE SQUAD" }).waitFor();
   });
