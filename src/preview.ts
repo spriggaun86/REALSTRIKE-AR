@@ -30,7 +30,7 @@ async function main() {
     const g = new THREE.Group();
     addDrone(g, i);
     g.position.set((i - 1) * 2, 1.7, 0);
-    g.rotation.y = 0.5;
+    g.rotation.y = 0;
     g.traverse(o => { if (o.name) info.push(i + ":" + o.name); });
     scene.add(g);
     mixers.push(g.userData.mixer);

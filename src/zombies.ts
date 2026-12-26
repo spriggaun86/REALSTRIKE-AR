@@ -158,8 +158,6 @@ export function addDrone(group: THREE.Group, variant = group.id): boolean {
   visual.name = "drone-visual";
   const airframe = new THREE.Group();
   airframe.add(model);
-  // The surveillance plane is modelled nose along +X; enemies face +Z.
-  if (variant % importedDrones.length === 2) airframe.rotation.y = -Math.PI / 2;
   // The quadcopter is one static mesh, so lay spinning prop blur over its blades.
   if (variant % importedDrones.length === 1) {
     for (const centre of propCentres(airframe)) {
