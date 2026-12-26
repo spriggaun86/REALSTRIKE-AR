@@ -60,9 +60,10 @@ for (const model of soldierManifest) {
   await inspect("public/models/soldiers/" + model, [/idle/i, /walk/i, /run/i], 500000, { minimumTriangles: 14000, minimumMaterials: 1, minimumMeshes: 1 });
 }
 console.log("[assets] OK all 12 rigged Vinish soldier variants and both realistic Mint drones.");
-await inspect("public/models/zombies/zombie-male.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
-await inspect("public/models/zombies/zombie-female.glb", [/idle/i, /walk/i, /punch/i, /hit/i, /defeat|death/i]);
-await inspect("public/models/drone.glb", [/^idle$/i, /^attack$/i, /^hit$/i]);
+for (const name of ["walker", "runner", "soldier", "woman"]) {
+  await inspect(`public/models/zombies/zombie-${name}.glb`, [/idle/i, /walk/i, /run/i, /attack/i, /hit/i, /death/i], 300000, { minimumTriangles: 12000 });
+}
+await inspect("public/models/drones/combat-drone.glb", [], 100000);
 const armsAsset = "public/models/arms/arms.glb";
 await inspect(armsAsset);
 const armsGltf = readGlb(await readFile(armsAsset), armsAsset);

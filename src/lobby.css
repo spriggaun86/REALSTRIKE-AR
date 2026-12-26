@@ -141,3 +141,4 @@
 .rs-start:disabled{opacity:.5}
 @media(orientation:portrait){.rs-lobby{flex:none;grid-template-columns:minmax(0,1fr);grid-template-rows:auto}.rs-stage{order:1;height:320px}.rs-play{order:2}.rs-menu{order:3}}
 @media(orientation:landscape) and (max-height:420px){.rs-lobby{gap:8px}.rs-menu,.rs-play{gap:5px;overflow:auto}.rs-menu-item,.rs-mode{padding:6px 10px}.rs-mode strong{font-size:14px}.rs-start{font-size:22px!important;padding:9px}.rs-showroom>strong{font-size:13px}.rs-screen input{padding:6px}.rs-join .rs-btn{padding:7px}}
+.rs-credit{font-size:8px;letter-spacing:1px;color:#8c9aa5}

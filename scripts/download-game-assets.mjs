@@ -1,10 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
+import { optimizeGlb } from "./optimize-glb.mjs";
 
 const assets = [
-  ["public/models/zombies/zombie-male.glb", "https://models.codelove.in/library/q-animated-characters/zombie-male.glb", 1024],
-  ["public/models/zombies/zombie-female.glb", "https://models.codelove.in/library/q-animated-characters/zombie-female.glb", 1024],
+  ["public/models/zombies/zombie-walker.glb", "https://vinish-models.pages.dev/zombies/zombie-walker.glb", 300000],
+  ["public/models/zombies/zombie-runner.glb", "https://vinish-models.pages.dev/zombies/zombie-runner.glb", 300000],
+  ["public/models/zombies/zombie-soldier.glb", "https://vinish-models.pages.dev/zombies/zombie-soldier.glb", 300000],
+  ["public/models/zombies/zombie-woman.glb", "https://vinish-models.pages.dev/zombies/zombie-woman.glb", 300000],
+  ["public/models/drones/combat-drone.glb", "https://vinish-models.pages.dev/drones/coaxial-x8-drone.glb", 100000],
   ["public/models/drones/quadcopter-drone.glb", "https://mint.gg/free-3d-models/download/quadcopter-drone.glb", 1400000],
   ["public/models/drones/military-surveillance-drone.glb", "https://mint.gg/free-3d-models/download/military-surveillance-drone.glb", 1800000],
   // Higher-detail, CC0 first-person weapon models. All are +Y up and muzzle +Z.
@@ -101,12 +105,10 @@ await writeFile("public/models/drones/ASSET-SOURCES.txt", `Two realistic CC0 1.0
 Both GLBs include embedded PBR textures. They are static meshes; gameplay motion is driven by the game runtime.
 `);
 
-await writeFile("public/models/zombies/ASSET-SOURCES.txt", `Zombie Male and Zombie Female rigged models: CC0 1.0
-https://models.codelove.in/models/q-animated-characters-zombie-male/
-https://models.codelove.in/models/q-animated-characters-zombie-female/
-
-The models include their own Idle, Walk, Punch, ReceiveHit and Defeat animation clips.
-They are bundled locally in the APK; no runtime asset CDN is required.
+for (const name of ["walker", "runner", "soldier", "woman"]) await optimizeGlb(`public/models/zombies/zombie-${name}.glb`, 24000);
+await writeFile("public/models/zombies/ASSET-SOURCES.txt", `Zombie Walker, Zombie Runner, Zombie Soldier, Zombie Woman and Coaxial X8 Drone
+by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0. Zombie meshes simplified for mobile.
+https://creativecommons.org/licenses/by/4.0/
 `);
 
 await writeFile("public/models/guns/ASSET-SOURCES.txt", `REALSTRIKE-AR first-person weapon models
