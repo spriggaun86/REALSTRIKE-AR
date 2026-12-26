@@ -104,6 +104,37 @@ export function loadDrone() {
   }));
 }
 
+/** The outer end of the airframe in each quadrant, at its highest points: the propeller hubs. */
+function propCentres(airframe: THREE.Object3D): THREE.Vector3[] {
+  airframe.updateMatrixWorld(true);
+  const points: THREE.Vector3[] = [];
+  airframe.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const position = object.geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(object.matrixWorld));
+  });
+  return [[1, 1], [-1, 1], [1, -1], [-1, -1]].flatMap(([sx, sz]) => {
+    const quadrant = points.filter(p => p.x * sx > 0.12 && p.z * sz > 0.05);
+    if (!quadrant.length) return [];
+    const top = Math.max(...quadrant.map(p => p.y));
+    const blades = new THREE.Box3().setFromPoints(quadrant.filter(p => p.y > top - 0.025));
+    return [blades.getCenter(new THREE.Vector3()).setY(top + 0.004)];
+  });
+}
+
+let blurParts: THREE.Mesh[] | null = null;
+function propBlur() {
+  if (blurParts) return blurParts;
+  const make = (geometry: THREE.BufferGeometry, opacity: number) => {
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x14171a, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.raycast = () => {};
+    mesh.userData.shared = true;
+    return mesh;
+  };
+  return (blurParts = [make(new THREE.CircleGeometry(0.15, 28), 0.14), make(new THREE.PlaneGeometry(0.3, 0.018), 0.55)]);
+}
+
 /** Adds an attack drone. Returns false until the models are ready. */
 export function addDrone(group: THREE.Group, variant = group.id): boolean {
   const source = importedDrones[variant % Math.max(importedDrones.length, 1)];
@@ -125,7 +156,22 @@ export function addDrone(group: THREE.Group, variant = group.id): boolean {
   });
   const visual = new THREE.Group();
   visual.name = "drone-visual";
-  visual.add(model);
+  const airframe = new THREE.Group();
+  airframe.add(model);
+  // The surveillance plane is modelled nose along +X; enemies face +Z.
+  if (variant % importedDrones.length === 2) airframe.rotation.y = -Math.PI / 2;
+  // The quadcopter is one static mesh, so lay spinning prop blur over its blades.
+  if (variant % importedDrones.length === 1) {
+    for (const centre of propCentres(airframe)) {
+      const rotor = new THREE.Group();
+      rotor.name = "rotor-blur";
+      rotor.position.copy(centre);
+      for (const part of propBlur()) rotor.add(part.clone());
+      airframe.add(rotor);
+      rotors.push(rotor);
+    }
+  }
+  visual.add(airframe);
   const root = new THREE.Group();
   root.position.y = 1.25;
   root.add(visual);

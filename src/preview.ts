@@ -37,8 +37,8 @@ async function main() {
   }
   mixers.forEach(m => m.update(0.45));
   const camera = new THREE.PerspectiveCamera(42, 1400 / 900, 0.1, 50);
-  camera.position.set(0, 3, 8.2);
-  camera.lookAt(0, 1.6, 0);
+  camera.position.set(0, 4.6, 6.6);
+  camera.lookAt(0, 1.4, 0);
   renderer.render(scene, camera);
   console.log("NODES " + info.slice(0, 80).join(" "));
   document.title = "ready";
