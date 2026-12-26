@@ -528,14 +528,14 @@ export function Game({ onKill, playerCount = 1, channel, playerId = "", onExit, 
     muzzleFlashRef.current = muzzleFlash;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: !lowPowerDevice, alpha: true, powerPreference: "low-power", stencil: false, depth: true, failIfMajorPerformanceCaveat: false });
+      renderer = new THREE.WebGLRenderer({ antialias: !lowPowerDevice, alpha: true, powerPreference: lowPowerDevice ? "low-power" : "high-performance", stencil: false, depth: true, failIfMajorPerformanceCaveat: false });
     } catch (error) {
       console.error("[realstrike] WebGL renderer could not start", error);
       setArCameraError(true);
       setMessage("AR RENDERER UNAVAILABLE — CLOSE OTHER APPS AND RETRY");
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPowerDevice ? 1 : 1.25));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPowerDevice ? 1 : 2));
     renderer.setSize(mount.current.clientWidth, mount.current.clientHeight);
     camera.fov = 65;
     camera.updateProjectionMatrix();

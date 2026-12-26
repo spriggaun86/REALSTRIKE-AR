@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { optimizeGlb } from "./optimize-glb.mjs";
+import { NodeIO } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 
 const assets = [
   ["public/models/zombies/zombie-walker.glb", "https://vinish-models.pages.dev/zombies/zombie-walker.glb", 300000],
@@ -12,9 +14,7 @@ const assets = [
   ["public/models/drones/quadcopter-drone.glb", "https://mint.gg/free-3d-models/download/quadcopter-drone.glb", 1400000],
   ["public/models/drones/military-surveillance-drone.glb", "https://mint.gg/free-3d-models/download/military-surveillance-drone.glb", 1800000],
   // Higher-detail, CC0 first-person weapon models. All are +Y up and muzzle +Z.
-  ["public/models/guns/pistol.glb", "https://cdn.3dassets.dev/assets/33296/v1/model.glb", 600000],
   ["public/models/guns/machinegun.glb", "https://cdn.3dassets.dev/assets/33318/v1/model.glb", 1000000],
-  ["public/models/guns/sniper.glb", "https://cdn.3dassets.dev/assets/33335/v1/model.glb", 1500000]
 ];
 
 async function isValid(path, minimumSize) {
@@ -58,6 +58,28 @@ for (const [path, url, minimumSize] of assets) {
   if (lastError) throw new Error(`Could not download required game asset ${path}: ${lastError.message}`);
 }
 
+
+/** Photo-textured CC0 guns from Poly Haven, packed into single GLB files. */
+for (const [name, id] of [["pistol", "service_pistol"], ["sniper", "bolt_action_rifle_7_62"]]) {
+  const target = `public/models/guns/${name}.glb`;
+  const headers = { "User-Agent": "REALSTRIKE-AR-asset-builder/1.0" };
+  const get = async url => {
+    const response = await fetch(url, { headers, signal: AbortSignal.timeout(60000) });
+    if (!response.ok) throw new Error(`Could not download ${url}: HTTP ${response.status}`);
+    return Buffer.from(await response.arrayBuffer());
+  };
+  const source = JSON.parse(await get(`https://api.polyhaven.com/files/${id}`)).gltf["2k"].gltf;
+  const folder = `/tmp/realstrike-${id}`;
+  const entries = [["model.gltf", source.url], ...Object.entries(source.include).map(([path, file]) => [path, file.url])];
+  for (const [path, url] of entries) {
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await writeFile(join(folder, path), await get(url));
+  }
+  await mkdir(dirname(target), { recursive: true });
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+  await io.write(target, await io.read(join(folder, "model.gltf")));
+  console.log(`[assets] packed ${target} from Poly Haven ${id}`);
+}
 
 /** Download and unpack the complete CC BY 4.0 Vinish soldier collection. */
 const soldierDir = "public/models/soldiers";
@@ -111,26 +133,9 @@ by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0. Zombie meshes sim
 https://creativecommons.org/licenses/by/4.0/
 `);
 
-await writeFile("public/models/guns/ASSET-SOURCES.txt", `REALSTRIKE-AR first-person weapon models
-All three models are from the 3DAssets.dev Mega Weapon Pack and are licensed CC0 1.0 Universal.
-https://creativecommons.org/publicdomain/zero/1.0/
-No attribution is required.
-
-Pistol: Service Pistol (asset 33296)
-https://3dassets.dev/assets/mega-weapon-pack-service-pistol-f84987cb
-https://cdn.3dassets.dev/assets/33296/v1/model.glb
-29,560 triangles; slide, magazine and cock animation clips.
-
-Assault rifle: Standard Assault Rifle (asset 33318)
-https://3dassets.dev/assets/mega-weapon-pack-standard-rifle-94762172
-https://cdn.3dassets.dev/assets/33318/v1/model.glb
-37,936 triangles; magazine and charging-handle animation clips.
-
-Sniper: Chassis Bolt Sniper (asset 33335)
-https://3dassets.dev/assets/mega-weapon-pack-bolt-sniper-chassis-fd49ba43
-https://cdn.3dassets.dev/assets/33335/v1/model.glb
-71,328 triangles; magazine, bolt and bipod animation clips.
-
-All models use metres, +Y up and muzzle +Z. They are bundled locally in the APK.
+await writeFile("public/models/guns/ASSET-SOURCES.txt", `All weapon models are CC0 1.0.
+Pistol: https://polyhaven.com/a/service_pistol
+Sniper rifle: https://polyhaven.com/a/bolt_action_rifle_7_62
+Assault rifle: https://cdn.3dassets.dev/assets/33318/v1/model.glb
 `);
 console.log("[assets] rigged zombies, 12 rigged soldiers, two realistic drones and detailed CC0 weapons ready.");
