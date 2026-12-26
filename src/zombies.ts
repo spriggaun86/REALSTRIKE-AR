@@ -2,12 +2,9 @@ import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { buildDrone } from "./droneModel";
-import { rot } from "./zombieSkin";
 
-// CC0 rigged zombie characters plus MIT locomotion clips from models.codelove.in.
-// The prebuild asset script packages these locally so the APK does not depend on a
-// third-party CDN at match time.
+// Zombie and drone models by vinish.dev (CC BY 4.0). The prebuild script bundles
+// them locally, so no third-party CDN is needed at match time.
 const ZOMBIE_ASSET = "./models/zombies/";
 const loaded: GLTF[] = [];
 const importedDrones: GLTF[] = [];
@@ -15,14 +12,10 @@ let loading: Promise<void> | null = null;
 
 export function loadZombies() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  // The zombie GLBs already contain authored Idle, Walk, Punch, ReceiveHit
-  // and Defeat clips. Keep those clips: replacing them with generic gestures
-  // removed the actual combat and death animations from the shipped models.
-  return (loading ??= Promise.all([
-    loader.loadAsync(ZOMBIE_ASSET + "zombie-male.glb"),
-    loader.loadAsync(ZOMBIE_ASSET + "zombie-female.glb")
-  ]).then(([male, female]) => {
-    loaded.splice(0, loaded.length, male, female);
+  return (loading ??= Promise.all(["walker", "runner", "soldier", "woman"].map(name =>
+    loader.loadAsync(ZOMBIE_ASSET + "zombie-" + name + ".glb")
+  )).then(models => {
+    loaded.splice(0, loaded.length, ...models);
   }).catch(error => {
     // Never convert a missing combat-critical character pack into a successful
     // load: the match UI must report the failure rather than silently ship an
@@ -57,9 +50,6 @@ export function addZombie(group: THREE.Group, index: number): boolean {
     if (!(object instanceof THREE.Mesh)) return;
     object.userData.target = group;
     object.userData.shared = true; // geometry belongs to the cached model
-    object.material = Array.isArray(object.material)
-      ? object.material.map(material => rot(material, object.geometry, index % 4))
-      : rot(object.material, object.geometry, index % 4);
     object.raycast = () => {};
     object.frustumCulled = false;
   });
@@ -81,8 +71,8 @@ export function addZombie(group: THREE.Group, index: number): boolean {
   const idleClip = findClip(/idle|stand/i);
   const walkClip = findClip(/walk|move|shamble/i);
   const runClip = findClip(/run/i);
-  const attackClip = findClip(/attack|bite|slash|combat|punch/i);
-  const hitClip = findClip(/receive.?hit|hit.?react|damage/i);
+  const attackClip = (index % 3 === 1 ? findClip(/bite/i) : undefined) ?? findClip(/attack|slash|combat|punch/i);
+  const hitClip = findClip(/hit$|receive.?hit|hit.?react|damage/i);
   const deathClip = findClip(/defeat|death|die/i);
   const idleAction = idleClip ? mixer.clipAction(idleClip) : null;
   const walkAction = walkClip ? mixer.clipAction(walkClip) : null;
@@ -99,70 +89,42 @@ export function addZombie(group: THREE.Group, index: number): boolean {
   return true;
 }
 
-/** Load both realistic Mint drone meshes locally; no match-time CDN is used. */
+/** Three drone types: the rotor-animated combat drone and two textured Mint airframes. */
 let droneLoading: Promise<void> | null = null;
 export function loadDrone() {
-  if (!droneLoading) {
-    const loader = new GLTFLoader();
-    droneLoading = Promise.all([
-      loader.loadAsync("./models/drones/quadcopter-drone.glb"),
-      loader.loadAsync("./models/drones/military-surveillance-drone.glb")
-    ]).then(models => {
-      importedDrones.splice(0, importedDrones.length, ...models);
-    }).catch(error => {
-      droneLoading = null;
-      console.error("[realstrike] realistic drone models failed to load", error);
-      throw error;
-    });
-  }
-  return droneLoading;
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  return (droneLoading ??= Promise.all(["combat-drone", "quadcopter-drone", "military-surveillance-drone"]
+    .map(name => loader.loadAsync("./models/drones/" + name + ".glb"))
+  ).then(models => {
+    importedDrones.splice(0, importedDrones.length, ...models);
+  }).catch(error => {
+    droneLoading = null;
+    console.error("[realstrike] drone models failed to load", error);
+    throw error;
+  }));
 }
 
-/** Adds a varied attack drone: code-built animated quad or either textured Mint model. */
-export function addDrone(group: THREE.Group): boolean {
-  const useImported = importedDrones.length === 2 && group.id % 3 !== 0;
-  if (!useImported) {
-    const { root: model, rotors, idle, attack, hit: hitReact } = buildDrone();
-    model.position.y = 1.25;
-    model.traverse(object => {
-      if (!(object instanceof THREE.Mesh)) return;
-      object.userData.target = group;
-      object.raycast = () => {};
-    });
-    group.add(model);
-    const hit = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
-    hit.position.y = 1.25;
-    hit.userData = { target: group, hitZone: "body" };
-    group.add(hit);
-    const mixer = new THREE.AnimationMixer(model);
-    mixer.clipAction(rotors).play();
-    const idleAction = mixer.clipAction(idle);
-    idleAction.play();
-    group.userData.mixer = mixer;
-    group.userData.droneActions = { idle: idleAction, attack: mixer.clipAction(attack), hit: mixer.clipAction(hitReact) };
-    group.userData.activeDroneAction = idleAction;
-    group.userData.droneMotion = "idle";
-    group.userData.attackDuration = attack.duration;
-    return true;
-  }
-
-  const source = importedDrones[group.id % importedDrones.length];
-  const model = cloneSkinned(source.scene) as THREE.Group;
+/** Adds an attack drone. Returns false until the models are ready. */
+export function addDrone(group: THREE.Group, variant = group.id): boolean {
+  const source = importedDrones[variant % Math.max(importedDrones.length, 1)];
+  if (!source) return false;
+  const model = source.scene.clone(true);
   const bounds = new THREE.Box3().setFromObject(source.scene);
   const size = bounds.getSize(new THREE.Vector3());
-  const center = bounds.getCenter(new THREE.Vector3());
-  const visual = new THREE.Group();
-  visual.name = "drone-visual";
-  model.scale.setScalar(1.05 / Math.max(size.x, size.y, size.z, 0.001));
-  model.position.copy(center).multiplyScalar(-model.scale.x);
+  const scale = 1.1 / Math.max(size.x, size.y, size.z, 0.001);
+  model.scale.multiplyScalar(scale);
+  model.position.sub(bounds.getCenter(new THREE.Vector3()).multiplyScalar(scale));
+  const rotors: THREE.Object3D[] = [];
   model.traverse(object => {
+    if (/^rotor/i.test(object.name) && !/^rotor/i.test(object.parent?.name ?? "")) rotors.push(object);
     if (!(object instanceof THREE.Mesh)) return;
     object.userData.target = group;
+    object.userData.shared = true; // geometry and materials belong to the cached model
     object.raycast = () => {};
     object.frustumCulled = false;
-    object.castShadow = true;
-    object.receiveShadow = true;
   });
+  const visual = new THREE.Group();
+  visual.name = "drone-visual";
   visual.add(model);
   const root = new THREE.Group();
   root.position.y = 1.25;
@@ -174,30 +136,28 @@ export function addDrone(group: THREE.Group): boolean {
   hit.userData = { target: group, hitZone: "body" };
   group.add(hit);
 
-  // The Mint assets are static GLBs, so give their root a lightweight hover,
-  // attack lunge and hit-reaction animation at runtime.
   const mixer = new THREE.AnimationMixer(visual);
-  const idle = new THREE.AnimationClip("idle", 2.4, [
-    new THREE.VectorKeyframeTrack(".position", [0, 1.2, 2.4], [0, 0, 0, 0, 0.07, 0, 0, 0, 0])
+  // Spin each rotor about its own vertical axis, alternating direction.
+  const tracks = rotors.map((rotor, index) => {
+    rotor.name = "spin-" + index;
+    const times = [0, 1, 2, 3, 4].map(step => step * 0.035);
+    const values = times.flatMap((_, step) => rotor.quaternion.clone()
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (index % 2 ? -1 : 1) * step * Math.PI / 2))
+      .toArray());
+    return new THREE.QuaternionKeyframeTrack(rotor.name + ".quaternion", times, values);
+  });
+  if (tracks.length) mixer.clipAction(new THREE.AnimationClip("rotors", 0.14, tracks)).play();
+
+  const tilt = (name: string, duration: number, angles: [number, number][]) => new THREE.AnimationClip(name, duration, [
+    new THREE.QuaternionKeyframeTrack(".quaternion",
+      angles.map((_, i) => duration * i / (angles.length - 1)),
+      angles.flatMap(([pitch, roll]) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, 0, roll)).toArray()))
   ]);
-  const attack = new THREE.AnimationClip("attack", 0.6, [
-    new THREE.QuaternionKeyframeTrack(".quaternion", [0, 0.3, 0.6], [
-      0, 0, 0, 1,
-      ...new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, 0, 0)).toArray(),
-      0, 0, 0, 1
-    ])
-  ]);
-  const hitReact = new THREE.AnimationClip("hit", 0.35, [
-    new THREE.QuaternionKeyframeTrack(".quaternion", [0, 0.16, 0.35], [
-      0, 0, 0, 1,
-      ...new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.25, 0, 0.45)).toArray(),
-      0, 0, 0, 1
-    ])
-  ]);
-  const idleAction = mixer.clipAction(idle);
+  const idleAction = mixer.clipAction(tilt("idle", 2.4, [[0.04, 0.05], [-0.04, -0.02], [0.02, -0.06], [0.04, 0.05]]));
+  const attack = tilt("attack", 0.6, [[0, 0], [0.45, 0], [0.35, 0.1], [0, 0]]);
   idleAction.play();
   group.userData.mixer = mixer;
-  group.userData.droneActions = { idle: idleAction, attack: mixer.clipAction(attack), hit: mixer.clipAction(hitReact) };
+  group.userData.droneActions = { idle: idleAction, attack: mixer.clipAction(attack), hit: mixer.clipAction(tilt("hit", 0.35, [[0, 0], [-0.35, 0.5], [0.2, -0.3], [0, 0]])) };
   group.userData.activeDroneAction = idleAction;
   group.userData.droneMotion = "idle";
   group.userData.attackDuration = attack.duration;

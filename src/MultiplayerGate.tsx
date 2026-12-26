@@ -354,6 +354,7 @@ export default function MultiplayerGate() {
           <input value={code} onChange={e => setCode(e.target.value.toUpperCase().slice(0, 6))} placeholder="ROOM CODE" aria-label="Room code" maxLength={6} />
           <button className="rs-btn ghost" disabled={busy || code.length !== 6}>JOIN</button>
         </form>}
+        <small className="rs-credit">3D MODELS BY VINISH.DEV · CC BY 4.0</small>
       </nav>
       <section className="rs-stage">
         <Suspense fallback={<div className="rs-showroom"><p>LOADING WEAPON…</p></div>}><Showroom weapon={preview} /></Suspense>

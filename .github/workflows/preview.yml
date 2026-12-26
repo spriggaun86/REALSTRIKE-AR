@@ -1,0 +1,25 @@
+name: Model preview
+on:
+  push:
+    branches: [claude/animated-enemies]
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: node scripts/download-game-assets.mjs
+      - run: |
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+          node scripts/preview.mjs
+      - run: |
+          mkdir /tmp/shots && cp preview.png /tmp/shots/
+          cd /tmp/shots && git init -q && git add preview.png
+          git -c user.name=preview -c user.email=preview@users.noreply.github.com commit -qm "model preview"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/claude/preview-shots
